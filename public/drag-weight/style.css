@@ -3,6 +3,7 @@
 @font-face { font-family: Inter; src: url('./assets/inter-semibold.ttf') format('truetype'); font-weight: 600; font-display: swap; }
 
 :root {
+  scrollbar-gutter: stable;
   font-family: Inter, Arial, sans-serif;
   font-size: clamp(13px, 0.942408vw, 20px);
   color: #1d1d1f;

@@ -19,6 +19,8 @@ import {
 } from "@/components/ui/select";
 import { useLang } from "@/contexts/LanguageContext";
 import { DateField } from "@/components/arc/DateField";
+import { ArcScope } from "@/components/arc/ArcScope";
+import SegmentedControl from "@/vendor/uiarc/registry/components/segmented-control/segmented-control";
 import { Check, Minus, Sparkles } from "lucide-react";
 import { coverPresets } from "./projects/board-model";
 import "./projects/project-board.css";
@@ -93,22 +95,27 @@ export function TaskModal({
           </DialogTitle>
         </DialogHeader>
         <div className="space-y-4 pt-2">
-          <div>
-            <Label htmlFor="task-type" className="text-foreground text-sm">{t("类型", "Type")}</Label>
-            <Select
-              value={form.type}
-              onValueChange={(v) => setForm({ ...form, type: v })}
-              disabled={!!initial}
-            >
-              <SelectTrigger id="task-type" className="border-border text-foreground">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="task">{t("任务", "Task")}</SelectItem>
-                <SelectItem value="habit">{t("习惯", "Habit")}</SelectItem>
-                <SelectItem value="milestone">{t("里程碑", "Milestone")}</SelectItem>
-              </SelectContent>
-            </Select>
+          <div className="space-y-1.5">
+            <Label className="text-foreground text-sm">{t("类型", "Type")}</Label>
+            <div className={initial ? "opacity-60 pointer-events-none" : undefined} aria-disabled={!!initial || undefined} inert={initial ? true : undefined}>
+              <ArcScope>
+                <SegmentedControl
+                  label={t("类型", "Type")}
+                  value={form.type}
+                  onValueChange={(type) => { if (!initial) setForm({ ...form, type }); }}
+                  options={[
+                    { value: "task", label: t("任务", "Task") },
+                    { value: "habit", label: t("习惯", "Habit") },
+                    { value: "milestone", label: t("里程碑", "Milestone") },
+                  ]}
+                />
+              </ArcScope>
+            </div>
+            {initial && (
+              <Paragraph className="text-xs text-muted-foreground">
+                {t("工作项创建后不可修改类型。", "Item type cannot be changed after creation.")}
+              </Paragraph>
+            )}
           </div>
           <div>
             <Label htmlFor="task-title" className="text-foreground text-sm">{t("标题", "Title")} *</Label>

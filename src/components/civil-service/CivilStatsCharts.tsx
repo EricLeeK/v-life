@@ -3,7 +3,8 @@ import { useMemo, useState } from "react";
 import { format, subDays, startOfWeek, startOfMonth, eachDayOfInterval, eachWeekOfInterval, eachMonthOfInterval } from "date-fns";
 import { useLang } from "@/contexts/LanguageContext";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { ArcScope } from "@/components/arc/ArcScope";
+import SegmentedControl from "@/vendor/uiarc/registry/components/segmented-control/segmented-control";
 import { useCivilCheckins, useCivilWrongAnswers } from "@/hooks/useCivilService";
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend } from "recharts";
 
@@ -103,13 +104,18 @@ export function CivilStatsCharts({ subjectGroup }: { subjectGroup?: string }) {
           </div>
         </div>
 
-        <Tabs value={range} onValueChange={(v) => setRange(v as Range)}>
-          <TabsList className="bg-muted">
-            <TabsTrigger value="day">{t("日", "Day")}</TabsTrigger>
-            <TabsTrigger value="week">{t("周", "Week")}</TabsTrigger>
-            <TabsTrigger value="month">{t("月", "Month")}</TabsTrigger>
-          </TabsList>
-        </Tabs>
+        <ArcScope>
+          <SegmentedControl
+            label={t("时间粒度", "Time granularity")}
+            value={range}
+            onValueChange={(v) => setRange(v as Range)}
+            options={[
+              { value: "day", label: t("日", "Day") },
+              { value: "week", label: t("周", "Week") },
+              { value: "month", label: t("月", "Month") },
+            ]}
+          />
+        </ArcScope>
 
         <div className="h-56 w-full">
           <ResponsiveContainer width="100%" height="100%">

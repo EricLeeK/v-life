@@ -1,19 +1,19 @@
 import { Languages } from "@/components/icons/ModuleIcons";
-import { Button } from "@/components/ui/button";
+import { SidebarMenuButton } from "@/components/ui/sidebar";
 import { useLang } from "@/contexts/LanguageContext";
 
 export function LangToggle({ collapsed = false }: { collapsed?: boolean }) {
   const { lang, toggleLang } = useLang();
+  const label = lang === "zh" ? "English" : "中文";
   return (
-    <Button
-      variant="ghost"
-      size="sm"
-      aria-label={lang === "zh" ? "English" : "中文"}
+    <SidebarMenuButton
+      tooltip={label}
+      aria-label={label}
       onClick={toggleLang}
-      className="w-full justify-start gap-2 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0 text-muted-foreground hover:bg-muted hover:text-foreground"
+      className="text-muted-foreground hover:bg-muted hover:text-foreground transition-colors rounded-md"
     >
       <Languages className="h-4 w-4 shrink-0" />
-      {!collapsed && <span>{lang === "zh" ? "English" : "中文"}</span>}
-    </Button>
+      {!collapsed && <span>{label}</span>}
+    </SidebarMenuButton>
   );
 }

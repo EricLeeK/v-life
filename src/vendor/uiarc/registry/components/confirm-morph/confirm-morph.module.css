@@ -59,6 +59,18 @@
   font-weight: 500;
   transition: background-color var(--duration-fast) var(--ease-standard), color var(--duration-fast) var(--ease-standard);
 }
+.trigger:has(> .icon):has(:global(.sr-only)) {
+  width: var(--control-height-sm);
+  justify-content: center;
+  gap: 0;
+  padding: 0;
+}
+.trigger:has(> .icon):has(:global(.sr-only)) > span:not(.icon) {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+}
 .face[data-face="idle"] { border-radius: var(--radius-pill); }
 .root[data-tone="danger"] .trigger { color: var(--danger); }
 .trigger:disabled { color: var(--text-muted) !important; cursor: not-allowed; }

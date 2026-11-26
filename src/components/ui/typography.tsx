@@ -73,5 +73,5 @@ export const markdownTypography = {
   h1: ({ children }: { children?: React.ReactNode }) => <Heading as="h1">{children}</Heading>,
   h2: ({ children }: { children?: React.ReactNode }) => <Heading as="h2">{children}</Heading>,
   h3: ({ children }: { children?: React.ReactNode }) => <Heading as="h3">{children}</Heading>,
-  p: ({ children }: { children?: React.ReactNode }) => <Paragraph>{children}</Paragraph>,
+  p: ({ children }: { children?: React.ReactNode }) => <Paragraph data-markdown-paragraph="">{children}</Paragraph>,
 };

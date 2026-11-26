@@ -80,12 +80,16 @@ describe("Finance UIArc date range", () => {
     ];
     renderFinance();
     const dial = screen.getByRole("slider", { name: "高消费阈值" });
-    expect(dial).toHaveAttribute("aria-valuetext", "¥100");
+    expect(dial).toHaveAttribute("aria-valuetext", "不限");
     const table = within(screen.getByRole("figure", { name: "每日支出趋势" })).getByRole("table");
     const day = within(table).getByText(isoDate(12).replaceAll("-", "/")).closest("tr");
+    expect(day).toHaveTextContent("¥3110.00");
+    expect(screen.getByRole("button", { name: /高消费 0 笔/ })).toBeDisabled();
+    expectTotal("¥3160.00");
+    fireEvent.keyDown(dial, { key: "Home" });
+    expect(dial).toHaveAttribute("aria-valuetext", "¥100");
     expect(day).toHaveTextContent("¥110.00");
     expect(screen.getByRole("button", { name: /高消费 1 笔/ })).toBeEnabled();
-    expectTotal("¥3160.00");
     fireEvent.keyDown(dial, { key: "End" });
     expect(day).toHaveTextContent("¥3110.00");
     expect(screen.getByRole("button", { name: /高消费 0 笔/ })).toBeDisabled();

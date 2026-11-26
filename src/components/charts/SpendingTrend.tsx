@@ -10,22 +10,13 @@ const last = limits.length - 1;
 type Expense = { id: string; date: string; name: string; amount_cny: string | number };
 const displayLimit = (index: number) => index === last ? "∞" : String(limits[index]);
 
-function initialStop(records: Expense[]) {
-  if (records.length < 3) return last;
-  const sorted = records.map(row => Number(row.amount_cny)).sort((a, b) => a - b);
-  const typical = sorted[Math.min(sorted.length - 2, Math.ceil(sorted.length * .9) - 1)];
-  return sorted[sorted.length - 1] > typical * 4 ? limits.findIndex(n => n >= typical) : last;
-}
-
 export function SpendingTrend({ records, label, onScrub }: {
   records: Expense[];
   label?: string;
   onScrub: (value: { value: number; label: string } | null) => void;
 }) {
   const { t } = useLang();
-  const auto = useMemo(() => initialStop(records), [records]);
-  const [manual, setManual] = useState<number | null>(null);
-  const index = manual ?? auto;
+  const [index, setIndex] = useState<number>(last);
   const limit = limits[index];
   const { data, excluded } = useMemo(() => {
     const totals = new Map<string, number>();
@@ -35,10 +26,15 @@ export function SpendingTrend({ records, label, onScrub }: {
       if (value > limit) excluded.push(row);
       totals.set(row.date, (totals.get(row.date) ?? 0) + (value > limit ? 0 : value));
     }
-    const data = [...totals].sort(([a], [b]) => a.localeCompare(b)).map(([date, sum]) => ({
-      key: date, label: date.replaceAll("-", "/"), axisLabel: date.slice(5).replace("-", "/"),
-      values: { spending: Number(sum.toFixed(2)) },
-    }));
+    const sorted = [...totals].sort(([a], [b]) => a.localeCompare(b));
+    const data = sorted.map(([date, sum], idx) => {
+      const win = sorted.slice(Math.max(0, idx - 3), Math.min(sorted.length, idx + 4));
+      const avg = win.reduce((acc, [, v]) => acc + v, 0) / Math.max(1, win.length);
+      return {
+        key: date, label: date.replaceAll("-", "/"), axisLabel: date.slice(5).replace("-", "/"),
+        values: { spending: Number(sum.toFixed(2)), trend: Number(avg.toFixed(2)) },
+      };
+    });
     return { data, excluded: excluded.sort((a, b) => Number(b.amount_cny) - Number(a.amount_cny)) };
   }, [records, limit]);
   const plot = useRef<HTMLDivElement>(null);
@@ -54,18 +50,28 @@ export function SpendingTrend({ records, label, onScrub }: {
     return () => observer.disconnect();
   }, []);
   return <>
-    <div className="mb-2 flex items-center justify-between gap-2">
-      <Heading as="h2" className="text-sm font-medium">{t("每日支出趋势", "Daily spending trend")}</Heading>
+    <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+      <div className="flex items-center gap-3">
+        <Heading as="h2" className="text-sm font-medium">{t("每日支出趋势", "Daily spending trend")}</Heading>
+        <div className="flex flex-wrap items-center gap-2.5 text-[11px] text-muted-foreground" aria-hidden="true">
+          <span className="inline-flex items-center gap-1"><i className="inline-block h-2 w-2 rounded-full bg-slate-300" />{t("当日支出", "Daily")}</span>
+          <span className="inline-flex items-center gap-1"><i className="inline-block h-2 w-2 rounded-full bg-[#FDBA74]" />{t("峰值日", "Peak")}</span>
+          <span className="inline-flex items-center gap-1"><i className="inline-block h-2 w-2 rounded-full bg-[#14B8A6]" />{t("7日趋势", "7d trend")}</span>
+        </div>
+      </div>
       <ExcludedExpenses records={excluded} limit={limit} />
     </div>
     <div className={styles.body}>
-      <div ref={plot} className={styles.plot}><TrendLine data={data} series={[{ key: "spending", label: label ?? t("支出", "Spending"), color: "hsl(var(--cat-orange))", area: true }]}
+      <div ref={plot} className={styles.plot}><TrendLine data={data} series={[
+        { key: "spending", label: label ?? t("当日支出", "Daily spending"), color: "hsl(220 14% 82%)", bars: true, area: false },
+        { key: "trend", label: t("趋势均值", "Trend avg"), color: "#14B8A6", area: false },
+      ]}
         label={t("每日支出趋势", "Daily spending trend")} unit="CNY" height={plotHeight} legend={false}
         formatValue={value => `¥${value.toFixed(2)}`} formatTick={value => `¥${value.toFixed(0)}`}
         emptyLabel={t("所选范围暂无数据", "No spending in this range")} categoryLabel={t("日期", "Date")}
         onActiveChange={(_, datum) => onScrub(datum && typeof datum.values.spending === "number"
           ? { value: datum.values.spending, label: datum.label } : null)} /></div>
-      <LimitDial key={auto} index={index} onChange={setManual} />
+      <LimitDial index={index} onChange={setIndex} />
     </div>
   </>;
 }

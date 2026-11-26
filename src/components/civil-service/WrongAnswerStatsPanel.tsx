@@ -3,7 +3,8 @@ import { useMemo, useState } from "react";
 import { format, subDays, eachDayOfInterval } from "date-fns";
 import { useLang } from "@/contexts/LanguageContext";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { ArcScope } from "@/components/arc/ArcScope";
+import SegmentedControl from "@/vendor/uiarc/registry/components/segmented-control/segmented-control";
 import { useCivilWrongAnswers } from "@/hooks/useCivilService";
 import { tagsForGroup, type SubjectGroup } from "@/lib/civilServiceSubjects";
 import {
@@ -199,16 +200,17 @@ export function WrongAnswerStatsPanel({ subjectGroup }: { subjectGroup?: Subject
         <div>
           <div className="flex items-center justify-between gap-2 mb-2">
             <Paragraph className="text-[12px] text-muted-foreground">{t("新增趋势", "New wrong answers")}</Paragraph>
-            <Tabs value={trendRange} onValueChange={(v) => setTrendRange(v as TrendRange)}>
-              <TabsList className="bg-muted h-8">
-                <TabsTrigger value="30" className="text-[11px] px-2 h-6">
-                  {t("近30天", "30d")}
-                </TabsTrigger>
-                <TabsTrigger value="90" className="text-[11px] px-2 h-6">
-                  {t("近90天", "90d")}
-                </TabsTrigger>
-              </TabsList>
-            </Tabs>
+            <ArcScope>
+              <SegmentedControl
+                label={t("趋势区间", "Trend range")}
+                value={trendRange}
+                onValueChange={(v) => setTrendRange(v as TrendRange)}
+                options={[
+                  { value: "30", label: t("近30天", "30d") },
+                  { value: "90", label: t("近90天", "90d") },
+                ]}
+              />
+            </ArcScope>
           </div>
           <div className="h-44 w-full">
             <ResponsiveContainer width="100%" height="100%">

@@ -5,7 +5,8 @@ import { useLang } from "@/contexts/LanguageContext";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { ArcScope } from "@/components/arc/ArcScope";
+import SegmentedControl from "@/vendor/uiarc/registry/components/segmented-control/segmented-control";
 import {
   useCivilWrongAnswers,
   useCreateCivilWrongAnswer,
@@ -64,14 +65,19 @@ export function WrongAnswerList({ subjectGroup }: { subjectGroup?: SubjectGroup 
           </Button>
         </CardHeader>
         <CardContent className="space-y-3">
-          <Tabs value={statusFilter} onValueChange={(v) => { setStatusFilter(v as any); setConfirmDeleteId(null); }}>
-            <TabsList className="bg-muted flex-wrap h-auto">
-              <TabsTrigger value="all">{t("全部", "All")}</TabsTrigger>
-              <TabsTrigger value="due">{t("今日到期", "Due")}</TabsTrigger>
-              <TabsTrigger value="pending">{t("待复习", "Review")}</TabsTrigger>
-              <TabsTrigger value="mastered">{t("已掌握", "Mastered")}</TabsTrigger>
-            </TabsList>
-          </Tabs>
+          <ArcScope>
+            <SegmentedControl
+              label={t("错题状态", "Wrong answer status")}
+              value={statusFilter}
+              onValueChange={(v) => { setStatusFilter(v as any); setConfirmDeleteId(null); }}
+              options={[
+                { value: "all", label: t("全部", "All") },
+                { value: "due", label: t("今日到期", "Due") },
+                { value: "pending", label: t("待复习", "Review") },
+                { value: "mastered", label: t("已掌握", "Mastered") },
+              ]}
+            />
+          </ArcScope>
 
           {items.length === 0 && (
             <Paragraph className="text-[13px] text-muted-foreground text-center py-6">{t("暂无错题", "No wrong answers yet")}</Paragraph>

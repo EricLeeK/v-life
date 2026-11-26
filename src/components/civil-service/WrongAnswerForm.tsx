@@ -8,7 +8,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Switch } from "@/components/ui/switch";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   SUBJECT_GROUP_LABELS,
   SUBJECT_GROUPS,
@@ -279,12 +279,11 @@ export function WrongAnswerForm({
               </SelectContent>
             </Select>
           </div>
-          <div className="space-y-2">
-            <Label>{t("默认展示图", "Show image inline")}</Label>
-            <div className="flex items-center gap-2 h-9">
-              <Switch checked={imageRequired} onCheckedChange={setImageRequired} />
-              <span className="text-[12px] text-muted-foreground">{imageRequired ? t("是", "Yes") : t("否", "No")}</span>
-            </div>
+          <div className="flex items-end">
+            <label htmlFor="wrong-image-required" className="flex min-h-11 cursor-pointer items-center gap-2 text-sm text-foreground">
+              <Checkbox id="wrong-image-required" checked={imageRequired} onCheckedChange={(v) => setImageRequired(v === true)} />
+              <span>{t("默认展开配图", "Show image inline")}</span>
+            </label>
           </div>
         </div>
         <div className="grid grid-cols-2 gap-2">

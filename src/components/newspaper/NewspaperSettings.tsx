@@ -1,4 +1,5 @@
 import { Heading, Paragraph } from "@/components/ui/typography";
+import { Skeleton } from "skullet/react";
 import { useState } from "react";
 import { Check, Copy, Pencil, Plus, Save, Trash2 } from "lucide-react";
 import { toast } from "sonner";
@@ -25,6 +26,10 @@ const BASE_URL_LABELS: Record<string, string> = {
   "https://grsaiapi.com": "海外节点 · grsaiapi.com",
   "https://api.openai.com": "官方 · api.openai.com",
   "https://generativelanguage.googleapis.com": "官方 · generativelanguage.googleapis.com",
+};
+
+const samplePreferences: NewspaperPreferences = {
+  enabled: true, enabled_from: null, timezone: "Asia/Shanghai", day_start_hour: 0,
 };
 
 function PreferencesForm({ value }: { value: NewspaperPreferences }) {
@@ -376,7 +381,6 @@ export function NewspaperSettings() {
   return (
     <div className="np-scope np-settings">
       <Heading as="h2" className="heading-font text-xl font-semibold">生活日报</Heading>
-      {preferences.isLoading && <Paragraph role="status">正在读取日报设置…</Paragraph>}
       {preferences.error && (
         <Paragraph className="np-error" role="alert">
           {preferences.error.message}
@@ -388,11 +392,10 @@ export function NewspaperSettings() {
           </button>
         </Paragraph>
       )}
-      {preferences.data && (
-        <PreferencesForm
-          key={JSON.stringify(preferences.data)}
-          value={preferences.data}
-        />
+      {(preferences.isLoading || preferences.data) && (
+        <Skeleton data={preferences.data} sample={samplePreferences} label="正在读取日报设置">
+          {(value) => <PreferencesForm key={JSON.stringify(value)} value={value} />}
+        </Skeleton>
       )}
       {config.data && (
         <ConfigForm key={JSON.stringify(config.data)} value={config.data} />

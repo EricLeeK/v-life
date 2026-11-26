@@ -36,18 +36,25 @@ export function WeeklyCalorieChart({
   const hovered = useRef<string | null>(null);
   const pressed = useRef(false);
 
-  const data = useMemo<LineChartDatum[]>(() => days.map((date) => {
-    const dayRecords = records.filter((record) => record.date === date);
-    const food = dayRecords.filter((record) => record.meal_type !== "exercise").reduce((sum, record) => sum + record.calories, 0);
-    const exercise = dayRecords.filter((record) => record.meal_type === "exercise").reduce((sum, record) => sum + record.calories, 0);
-    const parsed = parseISO(date);
-    return {
-      key: date,
-      label: format(parsed, lang === "zh" ? "M月d日 EEE" : "EEE, MMM d", { locale }),
-      axisLabel: format(parsed, "M/d"),
-      values: { food, exercise, target },
-    };
-  }), [days, records, target, lang, locale]);
+  const data = useMemo<LineChartDatum[]>(() => {
+    const raw = days.map((date) => {
+      const dayRecords = records.filter((record) => record.date === date);
+      const food = dayRecords.filter((record) => record.meal_type !== "exercise").reduce((sum, record) => sum + record.calories, 0);
+      const exercise = dayRecords.filter((record) => record.meal_type === "exercise").reduce((sum, record) => sum + record.calories, 0);
+      return { date, food, exercise };
+    });
+    return raw.map((row, idx) => {
+      const win = raw.slice(Math.max(0, idx - 1), Math.min(raw.length, idx + 2));
+      const trend = Math.round(win.reduce((sum, item) => sum + item.food, 0) / Math.max(1, win.length));
+      const parsed = parseISO(row.date);
+      return {
+        key: row.date,
+        label: format(parsed, lang === "zh" ? "M月d日 EEE" : "EEE, MMM d", { locale }),
+        axisLabel: format(parsed, "M/d"),
+        values: { food: row.food, trend, exercise: row.exercise, target },
+      };
+    });
+  }, [days, records, target, lang, locale]);
 
   return (
     <div
@@ -62,9 +69,10 @@ export function WeeklyCalorieChart({
     <TrendLine
       data={data}
       series={[
-        { key: "food", label: t("摄入", "Intake"), color: "hsl(var(--cat-orange))", area: true },
+        { key: "food", label: t("摄入", "Intake"), color: "hsl(220 14% 82%)", bars: true, area: false },
+        { key: "trend", label: t("摄入趋势", "Intake trend"), color: "#14B8A6", area: false },
         { key: "exercise", label: t("运动", "Exercise"), color: "hsl(var(--cat-green))", area: false },
-        { key: "target", label: t("目标", "Target"), color: "hsl(var(--cat-teal))", dashed: true, area: false },
+        { key: "target", label: t("目标", "Target"), color: "hsl(var(--cat-orange))", dashed: true, area: false },
       ]}
       label={t("本周热量", "Weekly calories")}
       unit="kcal"

@@ -16,6 +16,8 @@ export interface LineChartSeries {
   dashed?: boolean;
   /** Fills the area under the line with a faint tint of its color. Defaults to true for the first series. */
   area?: boolean;
+  /** Draws rounded daily capsule bars instead of a line, ideal under a moving-average trend line. */
+  bars?: boolean;
 }
 
 export interface LineChartDatum {
@@ -392,12 +394,48 @@ export function LineChart({ data, series, label, unit = "", height = 220, format
           <line className={styles.baseline} x1={0} x2="100%" y1={height - .5} y2={height - .5} />
           <line ref={crosshair} className={styles.crosshair} y1={TOP - 4} y2={height} />
           <g className={styles.series} clipPath={`url(#${uid}-draw)`}>
-            {series.map((line, at) => <g key={line.key} ref={node => { if (node) groups.current.set(line.key, node); else groups.current.delete(line.key); }} style={{ "--series": colorOf(line, at) } as CSSProperties}>
-              {(line.area ?? at === 0) && <path ref={node => { if (node) areas.current.set(line.key, node); else areas.current.delete(line.key); }} className={styles.area} />}
-              <path ref={node => { if (node) lines.current.set(line.key, node); else lines.current.delete(line.key); }} className={styles.line} data-dashed={line.dashed || undefined} />
-            </g>)}
+            {series.map((line, at) => {
+              if (line.bars) {
+                const lo = steady.min, span = steady.max - lo || 1;
+                const vals = data.map(d => d.values[line.key] ?? 0);
+                const peak = Math.max(0, ...vals);
+                const bw = clamp(Math.floor((plotWidth / Math.max(data.length, 1)) * 0.54), 5, 16);
+                const isHidden = hidden.includes(line.key);
+                return (
+                  <g key={line.key} style={{ "--series": colorOf(line, at), opacity: isHidden ? 0 : 1, transition: "opacity 200ms ease" } as CSSProperties}>
+                    {plotWidth > 0 && data.map((d, i) => {
+                      const val = d.values[line.key] ?? 0;
+                      const x = last > 0 ? (i / last) * plotWidth : plotWidth / 2;
+                      const barX = clamp(x - bw / 2, 0, Math.max(0, plotWidth - bw));
+                      const yTop = TOP + (1 - (val - lo) / span) * (height - TOP);
+                      const barH = val > 0 ? Math.max(4, height - yTop) : 0;
+                      if (!barH) return null;
+                      return (
+                        <rect
+                          key={d.key}
+                          className={styles.bar}
+                          data-active={index === i || undefined}
+                          data-peak={peak > 0 && val === peak ? true : undefined}
+                          x={barX.toFixed(1)}
+                          y={(height - barH).toFixed(1)}
+                          width={bw}
+                          height={barH.toFixed(1)}
+                          rx={bw / 2}
+                        />
+                      );
+                    })}
+                  </g>
+                );
+              }
+              return (
+                <g key={line.key} ref={node => { if (node) groups.current.set(line.key, node); else groups.current.delete(line.key); }} style={{ "--series": colorOf(line, at) } as CSSProperties}>
+                  {(line.area ?? at === 0) && <path ref={node => { if (node) areas.current.set(line.key, node); else areas.current.delete(line.key); }} className={styles.area} />}
+                  <path ref={node => { if (node) lines.current.set(line.key, node); else lines.current.delete(line.key); }} className={styles.line} data-dashed={line.dashed || undefined} />
+                </g>
+              );
+            })}
           </g>
-          {series.map((line, at) => <circle key={line.key} ref={node => { if (node) dots.current.set(line.key, node); else dots.current.delete(line.key); }} className={styles.dot} r={4} data-hidden={hidden.includes(line.key) || undefined} style={{ "--series": colorOf(line, at) } as CSSProperties} />)}
+          {series.map((line, at) => !line.bars && <circle key={line.key} ref={node => { if (node) dots.current.set(line.key, node); else dots.current.delete(line.key); }} className={styles.dot} r={4} data-hidden={hidden.includes(line.key) || undefined} style={{ "--series": colorOf(line, at) } as CSSProperties} />)}
         </svg>
         <motion.div ref={tip} className={styles.tooltip} style={{ x: tipX, y: tipY }} aria-hidden="true">
           <p className={styles.tipTitle}>{(reading ?? data[last])?.label ?? ""}</p>

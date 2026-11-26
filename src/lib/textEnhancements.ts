@@ -30,7 +30,8 @@ export function installTextEnhancements() {
         text.removeAttribute('title'); ownedTitles.delete(text);
       } else text.title = text.textContent?.trim() || '';
     }
-    document.querySelectorAll<HTMLParagraphElement>('p').forEach(p => {
+    // Markdown's reading column sets the line length for all its blocks together.
+    document.querySelectorAll<HTMLParagraphElement>('p:not([data-markdown-paragraph])').forEach(p => {
       const parent = p.parentElement;
       if (!parent) return;
       if (!observed.has(parent)) { resize.observe(parent); observed.add(parent); }

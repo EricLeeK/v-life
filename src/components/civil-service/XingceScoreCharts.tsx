@@ -2,7 +2,8 @@ import { Paragraph } from "@/components/ui/typography";
 import { useMemo, useState } from "react";
 import { useLang } from "@/contexts/LanguageContext";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { ArcScope } from "@/components/arc/ArcScope";
+import SegmentedControl from "@/vendor/uiarc/registry/components/segmented-control/segmented-control";
 import { useCivilXingcePapers } from "@/hooks/useCivilService";
 import { paperTotals } from "@/lib/civilXingcePaper";
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend } from "recharts";
@@ -64,12 +65,17 @@ export function XingceScoreCharts() {
           </div>
         </div>
 
-        <Tabs value={filter} onValueChange={(v) => setFilter(v as Filter)}>
-          <TabsList className="bg-muted">
-            <TabsTrigger value="all">{t("全部套卷", "All")}</TabsTrigger>
-            <TabsTrigger value="mock">{t("仅模考", "Mocks only")}</TabsTrigger>
-          </TabsList>
-        </Tabs>
+        <ArcScope>
+          <SegmentedControl
+            label={t("套卷筛选", "Paper filter")}
+            value={filter}
+            onValueChange={(v) => setFilter(v as Filter)}
+            options={[
+              { value: "all", label: t("全部套卷", "All") },
+              { value: "mock", label: t("仅模考", "Mocks only") },
+            ]}
+          />
+        </ArcScope>
 
         {chartData.length === 0 ? (
           <Paragraph className="text-[13px] text-muted-foreground text-center py-8">{t("暂无数据", "No data")}</Paragraph>

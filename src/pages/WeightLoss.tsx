@@ -16,7 +16,7 @@ import { useSettings, useUpdateSettings, useCaloriesByDate } from "@/hooks/useDa
 import { supabase } from "@/integrations/supabase/client";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Plus, Trash2, UtensilsCrossed, Timer } from "lucide-react";
-import { Checkbox } from "@/components/ui/checkbox";
+import { Switch } from "@/components/ui/switch";
 import { format, subDays, subMonths, subYears } from "date-fns";
 import { zhCN } from "date-fns/locale";
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend } from "recharts";
@@ -305,8 +305,8 @@ function WeightTracker({ targetWeight }: { targetWeight: number | null }) {
         )}
 
         {targetWeight && (
-          <label className="flex items-center gap-2 text-sm cursor-pointer">
-            <Checkbox aria-label={t("显示目标体重", "Show target weight")} checked={showTarget} onCheckedChange={(v) => setShowTarget(!!v)} />
+          <label htmlFor="weight-show-target" className="inline-flex min-h-11 items-center gap-2.5 text-sm cursor-pointer">
+            <Switch id="weight-show-target" aria-label={t("显示目标线", "Show target line")} checked={showTarget} onCheckedChange={setShowTarget} />
             <span className="text-muted-foreground">{t("显示目标线", "Show target line")}</span>
           </label>
         )}

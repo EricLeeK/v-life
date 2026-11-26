@@ -20,6 +20,8 @@ import {
 } from "@/components/ui/select";
 import { useLang } from "@/contexts/LanguageContext";
 import { DateField } from "@/components/arc/DateField";
+import { ArcScope } from "@/components/arc/ArcScope";
+import SegmentedControl from "@/vendor/uiarc/registry/components/segmented-control/segmented-control";
 
 import { ProjectIcon } from "./projects/ProjectIcon";
 import { Check, ChevronDown, Minus, Sparkles } from "lucide-react";
@@ -175,18 +177,22 @@ export function ProjectModal({ open, onOpenChange, onSave, initial, pending = fa
                 </SelectContent>
               </Select>
             </div>
-            <div>
-              <Label htmlFor="proj-priority" className="text-foreground text-sm">{t("优先级", "Priority")}</Label>
-              <Select value={form.priority} onValueChange={(v) => setForm({ ...form, priority: v })}>
-                <SelectTrigger id="proj-priority" className="border-border text-foreground">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="high">{t("高", "High")}</SelectItem>
-                  <SelectItem value="medium">{t("中", "Medium")}</SelectItem>
-                  <SelectItem value="low">{t("低", "Low")}</SelectItem>
-                </SelectContent>
-              </Select>
+            <div className="space-y-1.5">
+              <Label className="text-foreground text-sm">{t("优先级", "Priority")}</Label>
+              <div>
+                <ArcScope>
+                  <SegmentedControl
+                    label={t("优先级", "Priority")}
+                    value={form.priority}
+                    onValueChange={(priority) => setForm({ ...form, priority })}
+                    options={[
+                      { value: "high", label: t("高", "High") },
+                      { value: "medium", label: t("中", "Medium") },
+                      { value: "low", label: t("低", "Low") },
+                    ]}
+                  />
+                </ArcScope>
+              </div>
             </div>
           </div>
           <div>

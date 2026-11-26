@@ -10,6 +10,8 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Checkbox } from '@/components/ui/checkbox';
 import { DateField } from '@/components/arc/DateField';
+import { ArcScope } from '@/components/arc/ArcScope';
+import SegmentedControl from '@/vendor/uiarc/registry/components/segmented-control/segmented-control';
 import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, AlertDialogDescription, AlertDialogFooter, AlertDialogCancel, AlertDialogAction } from '@/components/ui/alert-dialog';
 import { agentConnectionConfig, agentKeyExpiry, agentKeyStatus, type AgentKey, type CreatedAgentKey, type ExpiryChoice } from '@/lib/agentKeys';
 import { createAgentKey, deleteAgentKey, listAgentKeys, revokeAgentKey } from '@/lib/agentKeyStore';
@@ -165,9 +167,26 @@ export function AgentConnections() {
           <Button type="button" variant="ghost" onClick={() => { setCreated(null); setNotice(null); setCopyError(false); requestAnimationFrame(() => nameRef.current?.focus()); }}>{t('我已保存，收起 Key', 'Saved. Hide this key')}</Button>
         </div> : <form onSubmit={create} className="space-y-4">
           <fieldset disabled={creating || !!revoking || !!deleting} className="space-y-4">
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-4">
               <div className="space-y-2"><Label htmlFor="agent-key-name">{t('连接名称', 'Connection name')}</Label><Input ref={nameRef} id="agent-key-name" value={name} onChange={e => setName(e.target.value)} placeholder={t('例如：Hermes、我的电脑', 'e.g. Hermes, my laptop')} maxLength={80} autoComplete="off" /></div>
-              <div className="space-y-2"><Label htmlFor="agent-key-expiry">{t('有效期', 'Expires after')}</Label><select id="agent-key-expiry" value={expiry} onChange={e => setExpiry(e.target.value as ExpiryChoice)} className="flex min-h-11 w-full rounded-md border border-input bg-background px-3 py-2 text-base focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:text-sm"><option value="30">{t('30 天', '30 days')}</option><option value="90">{t('90 天', '90 days')}</option><option value="custom">{t('指定日期', 'Choose a date')}</option><option value="never">{t('永久有效', 'Never expires')}</option></select></div>
+              <div className="space-y-2">
+                <Label>{t('有效期', 'Expires after')}</Label>
+                <div>
+                  <ArcScope>
+                    <SegmentedControl
+                      label={t('有效期', 'Expires after')}
+                      value={expiry}
+                      onValueChange={(v) => setExpiry(v as ExpiryChoice)}
+                      options={[
+                        { value: '30', label: t('30 天', '30 days') },
+                        { value: '90', label: t('90 天', '90 days') },
+                        { value: 'custom', label: t('指定日期', 'Choose a date') },
+                        { value: 'never', label: t('永久有效', 'Never') },
+                      ]}
+                    />
+                  </ArcScope>
+                </div>
+              </div>
             </div>
             {expiry === 'custom' && <div className="space-y-2"><DateField label={t('失效日期', 'Expiration date')} value={date} onChange={setDate} min={new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10)} /><Paragraph className="text-xs text-muted-foreground">{t('所选日期当天仍可使用，次日 00:00（北京时间）失效。', 'Valid through the selected date; expires at 00:00 the next day (UTC+8).')}</Paragraph></div>}
             <fieldset><legend className="mb-2 text-sm font-medium">{t('允许的操作', 'Allowed actions')}</legend><div className="flex flex-wrap gap-x-6 gap-y-2">{([

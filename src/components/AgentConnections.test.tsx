@@ -32,7 +32,7 @@ describe('API key connection journey', () => {
   it('creates a permanent key, copies its config, and clears the one-time secret', async () => {
     render(<AgentConnections />);
     fireEvent.change(screen.getByLabelText('连接名称'), { target: { value: 'Hermes' } });
-    fireEvent.change(screen.getByLabelText('有效期'), { target: { value: 'never' } });
+    fireEvent.click(screen.getByRole('button', { name: '永久有效' }));
     fireEvent.click(screen.getByRole('button', { name: '生成 API Key' }));
     await screen.findByLabelText('新 API Key');
     expect(mocks.create).toHaveBeenCalledWith(expect.objectContaining({ name: 'Hermes', expiresAt: null, read: true, write: false, delete: false }));

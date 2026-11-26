@@ -14,17 +14,20 @@
 @media (hover: hover) and (pointer: fine) { .toggle:hover { background: color-mix(in oklch, var(--foreground) 5%, transparent); color: var(--foreground); } }
 
 /* Plot, right-hand value axis, and the date axis beneath. */
-.chart { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 48px; grid-template-rows: auto 26px; min-width: 0; }
+.chart { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 56px; grid-template-rows: auto 26px; min-width: 0; }
 .plot { position: relative; grid-area: 1 / 1; min-width: 0; outline: none; touch-action: pan-y; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
 .svg { display: block; overflow: visible; }
-.grid { stroke: var(--border); stroke-width: 1; shape-rendering: crispEdges; }
+.grid { stroke: var(--border); stroke-width: 1; stroke-dasharray: 3 4; opacity: 0.75; shape-rendering: crispEdges; }
 .baseline { stroke: var(--border-strong); stroke-width: 1; shape-rendering: crispEdges; }
-.crosshair { stroke: var(--border-strong); stroke-width: 1; shape-rendering: crispEdges; opacity: 0; transition: opacity var(--duration-instant) var(--ease-standard); }
+.crosshair { stroke: var(--border-strong); stroke-width: 1; stroke-dasharray: 3 3; shape-rendering: crispEdges; opacity: 0; transition: opacity var(--duration-instant) var(--ease-standard); }
 .chart[data-scrubbing] .crosshair { opacity: 1; }
 
 .series { transition: opacity var(--duration-standard) var(--ease-standard); }
 .chart[data-loading] .series { opacity: .32; animation: breathe 1.4s var(--ease-in-out) infinite alternate; }
-.line { fill: none; stroke: var(--series); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; transition: stroke var(--duration-standard) var(--ease-standard); }
+.bar { fill: var(--series); opacity: 0.72; transition: fill 140ms var(--ease-standard), opacity 140ms var(--ease-standard); }
+.bar[data-peak] { fill: #FDBA74; opacity: 0.92; }
+.bar[data-active] { fill: var(--foreground); opacity: 0.92; }
+.line { fill: none; stroke: var(--series); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; transition: stroke var(--duration-standard) var(--ease-standard); }
 .line[data-dashed] { stroke-dasharray: 4 5; stroke-width: 1.75; }
 .area { fill: color-mix(in oklch, var(--series) 9%, transparent); stroke: none; }
 .dot { fill: var(--series); stroke: var(--surface); stroke-width: 2; opacity: 0; transition: opacity var(--duration-instant) var(--ease-standard); }

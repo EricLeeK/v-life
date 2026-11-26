@@ -571,6 +571,14 @@
       "css": ".ds-nav{display:flex;gap:4px;font:500 14px Inter,sans-serif}.ds-nav-item{display:flex;align-items:center;justify-content:center;min-height:44px;min-width:44px;padding:0 12px;border-radius:var(--radius);text-decoration:none;color:hsl(var(--muted-foreground));transition:color 160ms var(--ease-out),background-color 160ms var(--ease-out)}.ds-nav-item[aria-current=\"page\"]{background:hsl(var(--muted));color:hsl(var(--card-foreground))}.ds-nav-item:hover{color:hsl(var(--card-foreground))}.ds-nav-item:focus-visible{outline:2px solid hsl(var(--ring));outline-offset:2px}@media(prefers-reduced-motion:reduce){.ds-nav-item{transition:none}}"
     },
     {
+      "name": "Sortable List",
+      "kind": "list",
+      "refersTo": "sortable-list",
+      "description": "Drag-to-reorder rows (grip handle; keyboard Enter/arrows). Picked item pulls aside at 90% (vertical) or floats above (row) with a pop; the old slot closes; a drop line (text colour 15%) grows from its middle and glides between gaps; neighbours lean away in a ripple (A x 0.7^n, 24ms x n stagger, ~0.25s spring, barely overshooting); drop/Escape springs everything back via FLIP transforms. Springs: dragSettle 380/30, dragFollow 420/34 (motion-tokens). Reduced motion keeps only the line.",
+      "html": "<ul class=\"ds-sortable\"><li class=\"ds-sort-item is-carry\"><span class=\"ds-grip\" aria-hidden=\"true\">⋮⋮</span><span>Review flashcards · 09:30</span></li><li class=\"ds-sort-item\"><span class=\"ds-grip\">⋮⋮</span><span>Walk 30 min · 12:00</span></li><div class=\"ds-drop-line\" aria-hidden=\"true\"></div></ul>",
+      "css": ".ds-sortable{position:relative;display:flex;flex-direction:column;gap:8px;margin:0;padding:0;list-style:none;font:13px system-ui}.ds-sort-item{display:flex;align-items:center;gap:10px;height:44px;padding:0 12px;background:var(--surface-raised,hsl(0 0% 100%));border:1px solid hsl(40 18% 93%);border-radius:8px;position:relative}.ds-grip{cursor:grab;touch-action:none;color:hsl(36 12% 74%)}.ds-sort-item.is-carry{z-index:30;transform:translate(26px,0) scale(.9);box-shadow:0 18px 30px hsl(30 22% 12%/.16)}.ds-drop-line{position:absolute;left:2px;right:2px;height:2px;background:hsl(30 25% 10%/.15);transform:scaleX(1)}@media(prefers-reduced-motion:reduce){.ds-sort-item{transition:none}}"
+    },
+    {
       "name": "Task Time Estimate",
       "kind": "custom",
       "description": "单项用时放在任务标题下方，使用时钟图标和 12px 辅助文字；普通待办、项目任务和往期任务保持一致。",
