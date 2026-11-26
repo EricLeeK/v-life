@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import SettingsPage from "@/pages/Settings";
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -55,6 +55,7 @@ vi.mock("@/hooks/useData", () => ({
 describe("SettingsPage", () => {
   it("renders AI settings without crashing", () => {
     renderSettings();
+    fireEvent.click(screen.getByRole("button", { name: "AI" }));
     expect(screen.getByText("AI 模型与 Key 配置")).toBeInTheDocument();
     expect(screen.getByText("智能路由 · 成本优化")).toBeInTheDocument();
   });

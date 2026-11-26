@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useState } from "react";
 import { AppShell } from "@/components/AppLayout";
+import { installContinuityOriginTracker, recordOriginElement } from "@/lib/continuity";
 import { AppLoadingSkeleton, RouteSkeleton } from "@/components/routeSkeletons";
 import { RouteLoadBoundary } from "@/components/RouteLoadBoundary";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -110,26 +111,19 @@ function DeferredAIChatPanel() {
   const { pathname } = useLocation();
 
   useEffect(() => {
+    installContinuityOriginTracker();
     const open = () => setShouldLoad(true);
     window.addEventListener("open-ai-chat", open);
     return () => window.removeEventListener("open-ai-chat", open);
   }, []);
 
-  if (shouldLoad) {
-    return (
-      <Suspense fallback={null}>
-        <AIChatPanel initialOpen showLauncher={pathname !== "/"} />
-      </Suspense>
-    );
-  }
-
-  // Home has its own AI capture entry.
-  if (pathname === "/" || pathname === "/design/hairline") return null;
-
-  return (
+  const launcher = pathname === "/" || pathname === "/design/hairline" ? null : (
     <Button
       type="button"
-      onClick={() => setShouldLoad(true)}
+      onClick={(event) => {
+        recordOriginElement(event.currentTarget, event.detail === 0 ? "keyboard" : "pointer");
+        setShouldLoad(true);
+      }}
       size="icon"
       aria-label="打开 AI 助手 / Open AI Assistant"
       className="ai-assistant-fab fixed bottom-20 right-4 md:bottom-6 md:right-6 z-50"
@@ -137,6 +131,16 @@ function DeferredAIChatPanel() {
       <Bot className="h-5 w-5" />
     </Button>
   );
+
+  if (shouldLoad) {
+    return (
+      <Suspense fallback={launcher}>
+        <AIChatPanel initialOpen showLauncher={pathname !== "/" && pathname !== "/design/hairline"} />
+      </Suspense>
+    );
+  }
+
+  return launcher;
 }
 
 function SessionLoading() {

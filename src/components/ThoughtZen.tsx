@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { ArrowLeft, Check, Eye, LoaderCircle, PencilLine, Save } from "lucide-react";
@@ -9,6 +9,13 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { useLang } from "@/contexts/LanguageContext";
 import { trapTabFocus } from "@/components/zenFocus";
+import {
+  morphSurfaceClose,
+  morphSurfaceOpen,
+  useSharedElement,
+  type ContinuityRect,
+  type OriginSnapshot,
+} from "@/lib/continuity";
 import "./zen-workspace.css";
 
 export type ThoughtZenDraft = { title: string; content: string };
@@ -16,28 +23,67 @@ export type ThoughtZenDraft = { title: string; content: string };
 interface ThoughtZenProps {
   draft: ThoughtZenDraft;
   saved: boolean;
+  origin?: OriginSnapshot | null;
+  resolveReturnTarget?: () => { rect: ContinuityRect | null; borderRadius: number };
   onDraftChange: (draft: ThoughtZenDraft) => void;
   onSave: (draft: ThoughtZenDraft) => Promise<unknown>;
   onStartNew: () => Promise<unknown>;
   onExit: () => void;
 }
 
-export function ThoughtZen({ draft, saved, onDraftChange, onSave, onStartNew, onExit }: ThoughtZenProps) {
+export function ThoughtZen({
+  draft,
+  saved,
+  origin,
+  resolveReturnTarget,
+  onDraftChange,
+  onSave,
+  onStartNew,
+  onExit,
+}: ThoughtZenProps) {
   const { t } = useLang();
   const [showPreview, setShowPreview] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [isStartingNew, setIsStartingNew] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const workspaceRef = useRef<HTMLElement>(null);
+  const titleInputRef = useRef<HTMLInputElement>(null);
+
+  useLayoutEffect(() => {
+    morphSurfaceOpen(workspaceRef.current, origin, {
+      surfaceKey: "thought-zen",
+      kind: "fullscreen",
+      targetBorderRadius: 0,
+    });
+  }, [origin]);
+
+  useSharedElement("thought-zen-title", titleInputRef, { kind: "fullscreen", uniformScale: true });
+
+  const handleExit = useCallback(() => {
+    if (workspaceRef.current && resolveReturnTarget) {
+      const target = resolveReturnTarget();
+      if (target.rect) {
+        morphSurfaceClose(workspaceRef.current, target.rect, {
+          surfaceKey: "thought-zen",
+          kind: "fullscreen",
+          fromBorderRadius: 0,
+          targetBorderRadius: target.borderRadius,
+          zIndex: 100,
+        });
+      }
+    }
+    onExit();
+  }, [onExit, resolveReturnTarget]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || event.defaultPrevented) return;
       event.preventDefault();
-      onExit();
+      handleExit();
     };
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
-  }, [onExit]);
+  }, [handleExit]);
 
   const updateDraft = (patch: Partial<ThoughtZenDraft>) => {
     setSaveError(null);
@@ -72,10 +118,10 @@ export function ThoughtZen({ draft, saved, onDraftChange, onSave, onStartNew, on
   };
 
   return (
-    <section className="zen-workspace thought-zen" role="dialog" aria-modal="true" aria-label={t("专注写作工作区", "Focused writing workspace")} onKeyDown={trapTabFocus}>
-      <header className="zen-workspace__header">
+    <section ref={workspaceRef} className="zen-workspace thought-zen" role="dialog" aria-modal="true" aria-label={t("专注写作工作区", "Focused writing workspace")} onKeyDown={trapTabFocus}>
+      <header data-continuity-content className="zen-workspace__header">
         <div className="flex min-w-0 items-center gap-3">
-          <Button type="button" variant="ghost" size="sm" onClick={onExit} aria-label={t("退出专注写作", "Exit focused writing")}>
+          <Button type="button" variant="ghost" size="sm" onClick={handleExit} aria-label={t("退出专注写作", "Exit focused writing")}>
             <ArrowLeft className="mr-1.5 h-4 w-4" />{t("返回随想", "Back to thoughts")}
           </Button>
           <span className="hidden h-5 border-l border-border sm:block" aria-hidden="true" />
@@ -105,6 +151,7 @@ export function ThoughtZen({ draft, saved, onDraftChange, onSave, onStartNew, on
         <div className="thought-zen__surface">
           <Label htmlFor="thought-zen-title" className="sr-only">{t("标题（可选）", "Title (optional)")}</Label>
           <Input
+            ref={titleInputRef}
             id="thought-zen-title"
             value={draft.title}
             onChange={(event) => updateDraft({ title: event.target.value })}
@@ -112,11 +159,11 @@ export function ThoughtZen({ draft, saved, onDraftChange, onSave, onStartNew, on
             className="thought-zen__title font-heading"
           />
           {showPreview ? (
-            <div className="thought-zen__preview thought-card-markdown" aria-label={t("随想预览", "Thought preview")}>
+            <div key="preview" data-continuity-content className="thought-zen__preview thought-card-markdown continuity-slide-right" aria-label={t("随想预览", "Thought preview")}>
               {draft.content.trim() ? <ReactMarkdown components={markdownTypography} remarkPlugins={[remarkGfm]}>{draft.content}</ReactMarkdown> : <p>{t("内容会显示在这里。", "Your writing will appear here.")}</p>}
             </div>
           ) : (
-            <div className="thought-zen__editor-wrap">
+            <div key="editor" data-continuity-content className="thought-zen__editor-wrap continuity-slide-left">
               <Label htmlFor="thought-zen-content" className="sr-only">{t("随想内容", "Thought content")}</Label>
               <Textarea
                 id="thought-zen-content"

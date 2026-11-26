@@ -28,6 +28,7 @@
   min-height: 0;
   flex: 1;
   overflow: auto;
+  scrollbar-gutter: stable;
   padding: clamp(1.25rem, 5vh, 4rem) clamp(1rem, 4vw, 3rem);
 }
 

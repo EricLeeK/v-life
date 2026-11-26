@@ -12,6 +12,11 @@ import { motionTokens as upstream } from "@/vendor/uiarc/registry/motion-tokens"
 
 export const motionTokens = {
   ...upstream,
+  ease: {
+    ...upstream.ease,
+    /** Fast start and long settle for shared-surface open/close transitions. */
+    continuity: [0.32, 0.72, 0, 1] as const,
+  },
   spring: {
     ...upstream.spring,
     smooth: { type: "spring", visualDuration: 0.34, bounce: 0 } as const,
@@ -23,4 +28,10 @@ export const motionTokens = {
     dragSettle: { type: "spring", stiffness: 380, damping: 30 } as const,
     dragFollow: { type: "spring", stiffness: 420, damping: 34 } as const,
   },
+  continuity: {
+    phone: { fullscreen: 0.52, panel: 0.4, indicator: 0.42, inScreen: 0.3 },
+    desktop: { fullscreen: 0.34, panel: 0.27, indicator: 0.27, inScreen: 0.22 },
+    keyboardScale: 0.78,
+    reducedFade: 0.15,
+  } as const,
 };

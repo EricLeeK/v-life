@@ -3,7 +3,7 @@ import { moduleFigure } from "@/components/concepts/catalog";
 import { EmptyState } from "@/components/ui/empty-state";
 import { CollectionFeedback } from "@/components/concepts/CollectionFeedback";
 import { Button } from "@/components/ui/button";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { AppLayout } from "@/components/AppLayout";
 import { ProjectSidebar } from "@/components/ProjectSidebar";
 import { ProjectBoard } from "@/components/ProjectBoard";
@@ -30,6 +30,8 @@ export default function ProjectsPage() {
   const { t } = useLang();
 
   const [selectedId, setSelectedId] = useState<string | undefined>();
+  const [switchDir, setSwitchDir] = useState<-1 | 0 | 1>(0);
+  const prevSelectedIdRef = useRef<string | undefined>(undefined);
   const [projectModalOpen, setProjectModalOpen] = useState(false);
   const [editingProject, setEditingProject] = useState<any>(null);
   const [editMode, setEditMode] = useState(false);
@@ -37,10 +39,22 @@ export default function ProjectsPage() {
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
 
+  const selectProjectWithDirection = (nextId: string | undefined) => {
+    if (nextId && prevSelectedIdRef.current && nextId !== prevSelectedIdRef.current) {
+      const prevIdx = projects.findIndex((p) => p.id === prevSelectedIdRef.current);
+      const nextIdx = projects.findIndex((p) => p.id === nextId);
+      if (prevIdx !== -1 && nextIdx !== -1) setSwitchDir(nextIdx > prevIdx ? 1 : -1);
+    }
+    prevSelectedIdRef.current = nextId;
+    setSelectedId(nextId);
+  };
+
   useEffect(() => {
     if (projects.length > 0 && !projects.some(project => project.id === selectedId)) {
       const active = projects.find((p) => p.status === "active");
-      setSelectedId(active?.id || projects[0].id);
+      const next = active?.id || projects[0].id;
+      prevSelectedIdRef.current = next;
+      setSelectedId(next);
     }
   }, [projects, selectedId]);
 
@@ -92,7 +106,7 @@ export default function ProjectsPage() {
       <div className="flex h-full flex-col md:flex-row gap-0">
         {projects.length > 0 && <div className="flex items-center gap-3 border-b border-border bg-card p-3 md:hidden">
           <label className="sr-only" htmlFor="mobile-project">{t("选择项目", "Select project")}</label>
-          <select id="mobile-project" value={selectedId ?? ""} onChange={event => setSelectedId(event.target.value)} className="min-h-11 min-w-0 flex-1 rounded-md border border-input bg-background px-3 text-base text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring">
+          <select id="mobile-project" value={selectedId ?? ""} onChange={event => selectProjectWithDirection(event.target.value)} className="min-h-11 min-w-0 flex-1 rounded-md border border-input bg-background px-3 text-base text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring">
             {projects.map(project => <option key={project.id} value={project.id}>{project.name}</option>)}
           </select>
           <Button className="min-h-11 shrink-0" onClick={() => { setEditingProject(null); setProjectModalOpen(true); }}>{t("新建项目", "New project")}</Button>
@@ -101,7 +115,7 @@ export default function ProjectsPage() {
           <ProjectSidebar
             projects={projects}
             selectedId={selectedId}
-            onSelect={setSelectedId}
+            onSelect={selectProjectWithDirection}
             onAdd={() => {
               setEditingProject(null);
               setProjectModalOpen(true);
@@ -111,14 +125,15 @@ export default function ProjectsPage() {
         </div>}
         <div className="flex-1 min-w-0 overflow-auto project-scroll-region">
           {selectedProject ? (
-            <ProjectBoard
-              key={selectedProject.id}
-              project={selectedProject}
-              onEditProject={() => handleEditProject(selectedProject)}
-              onDeleteProject={() => setDeletingProject(selectedProject)}
-              editMode={editMode}
-              onToggleEditMode={() => setEditMode(value => !value)}
-            />
+            <div key={selectedProject.id} className={switchDir > 0 ? "continuity-slide-up h-full" : switchDir < 0 ? "continuity-slide-down h-full" : "h-full"}>
+              <ProjectBoard
+                project={selectedProject}
+                onEditProject={() => handleEditProject(selectedProject)}
+                onDeleteProject={() => setDeletingProject(selectedProject)}
+                editMode={editMode}
+                onToggleEditMode={() => setEditMode(value => !value)}
+              />
+            </div>
           ) : (
             <div className="flex min-h-96 h-full items-center justify-center">
               <CollectionFeedback loading={isLoading} error={error} retry={refetch}>

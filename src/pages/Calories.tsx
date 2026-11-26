@@ -15,8 +15,7 @@ import { format, addDays, subDays, parseISO } from "date-fns";
 import { zhCN } from "date-fns/locale";
 import ActionButton from "@/vendor/uiarc/registry/components/action-button/action-button";
 import AnimatedCounter from "@/vendor/uiarc/registry/components/animated-counter/animated-counter";
-import BottomSheet from "@/vendor/uiarc/registry/components/bottom-sheet/bottom-sheet";
-import { Combobox } from "@/vendor/uiarc/registry/components/combobox/combobox";
+import BottomSheet from "@/components/arc/OriginSheet";
 import ConfirmMorph from "@/vendor/uiarc/registry/components/confirm-morph/confirm-morph";
 import { NumberField } from "@/vendor/uiarc/registry/components/number-field/number-field";
 import SegmentedControl from "@/vendor/uiarc/registry/components/segmented-control/segmented-control";
@@ -128,14 +127,15 @@ export default function CaloriesPage() {
         scrub
         locale={lang === "zh" ? "zh-CN" : "en-US"}
       />
-      <Combobox
-        id="cal-meal-type"
-        label={t("餐次", "Meal Type")}
-        value={form.meal_type}
-        onValueChange={(meal) => setForm((current) => ({ ...current, meal_type: meal }))}
-        options={MEAL_TYPES.map((meal) => ({ value: meal.key, label: mealLabels[meal.key] || meal.label }))}
-        placeholder={t("选择餐次", "Choose a meal")}
-      />
+      <div>
+        <span className="mb-1.5 block text-sm font-medium">{t("餐次", "Meal Type")}</span>
+        <SegmentedControl
+          label={t("餐次", "Meal Type")}
+          value={form.meal_type}
+          onValueChange={(meal) => setForm((current) => ({ ...current, meal_type: meal }))}
+          options={MEAL_TYPES.map((meal) => ({ value: meal.key, label: mealLabels[meal.key] || meal.label }))}
+        />
+      </div>
       <div>
         <label htmlFor="cal-notes" className="mb-1 block text-sm font-medium">{t("备注", "Notes")}</label>
         <input id="cal-notes" className="ledger-field" value={form.notes} onChange={(event) => setForm({ ...form, notes: event.target.value })} />
@@ -152,7 +152,7 @@ export default function CaloriesPage() {
   );
 
   return (
-    <AppLayout title={t("热量记录", "Calories")} description={t("记下每一餐，慢慢找到自己的节奏。", "Find your rhythm, one meal at a time.")} concept={records.length > 0 ? moduleFigure.calories : undefined}>
+    <AppLayout title={t("热量记录", "Calories")} description={t("记下每一餐，慢慢找到自己的节奏。", "Find your rhythm, one meal at a time.")} concept={allCalorieRecords.length > 0 ? moduleFigure.calories : undefined}>
       <div className="space-y-4">
         <ArcScope>
           <SegmentedControl
@@ -167,7 +167,7 @@ export default function CaloriesPage() {
           <EmptyState figure={moduleFigure.calories} title={t("从今天的一餐开始", "Start with a meal today")}
             hint={t("记下吃了什么，热量与餐次分布会慢慢清晰。", "Record a meal to start seeing your intake and meal patterns.")}
             action={<Button onClick={() => openSheet("lunch")}>{t("记录第一餐", "Log your first meal")}</Button>} />
-        </CollectionFeedback> : <section className="life-stage grid items-center gap-6 xl:grid-cols-[minmax(32rem,1fr)_minmax(0,1.2fr)]" aria-label={t("热量概览", "Calorie overview")}>
+        </CollectionFeedback> : <section className="life-stage grid items-start gap-6 xl:grid-cols-[minmax(32rem,1fr)_minmax(0,1.2fr)]" aria-label={t("热量概览", "Calorie overview")}>
           <section className="min-w-0 space-y-4 xl:border-r xl:border-border xl:pr-6" aria-label={t("当日热量", "Calories for this day")}>
             <div className="grid items-end gap-4 sm:grid-cols-[auto_minmax(0,1fr)]">
               <div>
@@ -208,8 +208,7 @@ export default function CaloriesPage() {
           </section>
         </section>}
 
-        {allCalorieRecords.length > 0 && records.length === 0 && <EmptyState figure={moduleFigure.calories} compact title={t("这一天还没有记录", "No records for this day")} hint={t("当天的饮食记录会显示在这里。", "Meals logged for this day will appear here.")} action={<Button onClick={() => openSheet("lunch")}>{t("记录一餐", "Log a meal")}</Button>} />}
-        {records.length > 0 && <div className="space-y-2">
+        {allCalorieRecords.length > 0 && <div className="space-y-2">
         {MEAL_TYPES.map(({ key }) => {
           const mealRecords = records.filter((record) => record.meal_type === key);
           const mealTotal = mealRecords.reduce((sum: number, record) => sum + record.calories, 0);
@@ -238,12 +237,12 @@ export default function CaloriesPage() {
               ) : (
                 <div className="space-y-1">
                   {mealRecords.map((record) => (
-                    <div key={record.id} className="flex items-center justify-between rounded-lg border border-border bg-card px-3 py-1.5">
+                    <div key={record.id} data-continuity-origin className="flex items-center justify-between rounded-lg border border-border bg-card px-3 py-1.5">
                       <div className="flex min-w-0 items-center gap-3">
                         <span className="truncate text-sm">{record.food_name}</span>
                         <span className="shrink-0 text-xs font-medium text-cat-orange">{record.calories} kcal</span>
                       </div>
-                      <div className="flex gap-1">
+                      <div className="flex shrink-0 items-center gap-1">
                         <Button variant="ghost" size="icon" aria-label={t("编辑食物记录", "Edit food record")} className="h-8 w-8" onClick={() => openSheet(record.meal_type, record)}>
                           <Edit2 className="h-4 w-4" />
                         </Button>

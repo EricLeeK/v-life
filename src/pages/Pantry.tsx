@@ -1,6 +1,7 @@
 import { Heading } from "@/components/ui/typography";
 import { moduleFigure } from "@/components/concepts/catalog";
 import { EmptyState } from "@/components/ui/empty-state";
+import { FlipStage } from "@/components/ui/flip-stage";
 import { CollectionFeedback } from "@/components/concepts/CollectionFeedback";
 import { useState, type CSSProperties } from "react";
 import { AppLayout } from "@/components/AppLayout";
@@ -200,18 +201,18 @@ export default function PantryPage() {
             />
           </CollectionFeedback>
         ) : (
-          <div>
+          <FlipStage flipKey={`${filter}:${search}:${filtered.map((item) => item.id).join(",")}`}>
             {categoryOrder.filter((cat) => grouped.has(cat)).map((cat) => {
               const catItems = grouped.get(cat) || [];
               return (
                 <section key={cat} className="row-group">
-                  <Heading as="h3" className="row-group-title">{lang === "zh" ? cat : getCategoryLabel(cat)}<span className="count" aria-hidden>{catItems.length}</span></Heading>
+                  <Heading data-flip-id={`group:${cat}`} as="h3" className="row-group-title">{lang === "zh" ? cat : getCategoryLabel(cat)}<span className="count" aria-hidden>{catItems.length}</span></Heading>
                   <ul className="row-list">
                     {catItems.map((item: PantryItem, i: number) => {
                       const status = getStatus(item.expiry_date, today);
                       const note = expiryNote(status, lang);
                       return (
-                        <li key={item.id} style={{ "--i": i } as CSSProperties} className="row-item enter-up">
+                        <li key={item.id} data-flip-id={item.id} data-continuity-origin style={{ "--i": i } as CSSProperties} className="row-item enter-up">
                           <div className="row-main">
                             <span className="row-title truncate">{item.name}</span>
                             {item.quantity && <span className="row-meta">{item.quantity}</span>}
@@ -235,7 +236,7 @@ export default function PantryPage() {
                 </section>
               );
             })}
-          </div>
+          </FlipStage>
         )}
       </div>
     </AppLayout>

@@ -1,4 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
+import { LayoutGroup, motion, useReducedMotion } from "motion/react";
+import { motionTokens } from "@/lib/motion-tokens";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Plus, ChevronDown, ChevronRight, MoreHorizontal } from "lucide-react";
@@ -42,6 +44,8 @@ interface ProjectSidebarProps {
 
 export function ProjectSidebar({ projects, selectedId, onSelect, onAdd, onEdit }: ProjectSidebarProps) {
   const { t } = useLang();
+  const reduced = useReducedMotion();
+  const groupId = useId();
   const [showArchived, setShowArchived] = useState(false);
   const updateProject = useUpdateProject();
   // Optimistic per-group order until the refetch lands.
@@ -92,12 +96,20 @@ export function ProjectSidebar({ projects, selectedId, onSelect, onAdd, onEdit }
           labelItem={(p) => p.name}
           renderItem={(p) => (
             <div
-              className="project-sidebar-item cursor-pointer px-3 py-2.5"
+              className="project-sidebar-item relative isolate cursor-pointer px-3 py-2.5"
               data-selected={selectedId === p.id}
               aria-current={selectedId === p.id ? "true" : undefined}
               onClick={() => onSelect(p.id)}
             >
-              <div className="flex items-center gap-2">
+              {selectedId === p.id && (
+                <motion.span
+                  aria-hidden="true"
+                  layoutId="project-sidebar-selected"
+                  className="pointer-events-none absolute inset-0 z-0 rounded-[inherit] bg-muted/65 ring-1 ring-primary/20"
+                  transition={reduced ? { duration: 0 } : motionTokens.spring.responsive}
+                />
+              )}
+              <div className="relative z-10 flex items-center gap-2">
                 <SortableHandle className="shrink-0 -ml-1 p-0.5 rounded text-muted-foreground/40 hover:text-muted-foreground" />
                 <ProjectIcon name={p.name} svg={p.icon_svg} />
                 <span className="text-[13px] font-medium truncate flex-1 text-foreground">{p.name}</span>
@@ -120,7 +132,9 @@ export function ProjectSidebar({ projects, selectedId, onSelect, onAdd, onEdit }
                   </DropdownMenuContent>
                 </DropdownMenu>
               </div>
-              <SidebarProjectProgress projectId={p.id} />
+              <div className="relative z-10">
+                <SidebarProjectProgress projectId={p.id} />
+              </div>
             </div>
           )}
         />
@@ -137,6 +151,7 @@ export function ProjectSidebar({ projects, selectedId, onSelect, onAdd, onEdit }
         <Plus className="h-4 w-4 mr-1" />
         {t("新建项目", "New Project")}
       </Button>
+      <LayoutGroup id={groupId}>
       <div className="flex-1 overflow-y-auto project-scroll-region space-y-4 pr-1">
         {renderGroup("active", t("进行中", "Active"), grouped.active)}
         {renderGroup("planning", t("规划中", "Planning"), grouped.planning)}
@@ -145,7 +160,7 @@ export function ProjectSidebar({ projects, selectedId, onSelect, onAdd, onEdit }
           <CollapsibleTrigger asChild>
             <Button variant="ghost" size="sm" className="w-full justify-between text-muted-foreground hover:text-foreground text-xs min-h-[32px]">
               <span>{t("已完成 / 归档", "Completed / Archived")} ({grouped.done.length})</span>
-              {showArchived ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
+              <ChevronRight className={`h-3.5 w-3.5 transition-transform duration-200 ease-[var(--ease-continuity)] motion-reduce:transition-none ${showArchived ? "rotate-90" : ""}`} />
             </Button>
           </CollapsibleTrigger>
           <CollapsibleContent className="pt-1.5 space-y-1">
@@ -167,6 +182,7 @@ export function ProjectSidebar({ projects, selectedId, onSelect, onAdd, onEdit }
           </CollapsibleContent>
         </Collapsible>
       </div>
+      </LayoutGroup>
     </div>
   );
 }

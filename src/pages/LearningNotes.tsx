@@ -64,6 +64,7 @@ export default function LearningNotesPage() {
   const { t } = useLang();
 
   const [selectedId, setSelectedId] = useState<string | undefined>();
+  const [courseDir, setCourseDir] = useState<-1 | 0 | 1>(0);
   const [courseOrder, setCourseOrder] = useState<string[]>(loadCourseOrder);
   const [courseModalOpen, setCourseModalOpen] = useState(false);
   const [editingCourse, setEditingCourse] = useState<LearningCourse | null>(null);
@@ -130,6 +131,11 @@ export default function LearningNotesPage() {
       next.delete("note");
       return next;
     }, { replace: true });
+    if (selectedId) {
+      const prevIdx = orderedCourses.findIndex((c) => c.id === selectedId);
+      const nextIdx = orderedCourses.findIndex((c) => c.id === id);
+      if (prevIdx !== -1 && nextIdx !== -1) setCourseDir(nextIdx > prevIdx ? 1 : -1);
+    }
     setSelectedId(id);
   };
 
@@ -213,8 +219,12 @@ export default function LearningNotesPage() {
         <div className="flex-1 min-w-0 min-h-0">
           {selectedCourse ? (
             <CollectionFeedback loading={notesLoading && notes.length === 0} error={notes.length === 0 ? notesError : null} retry={reloadNotes}>
-            <LearningNotePanel
+            <div
               key={selectedCourse.id}
+              onAnimationEnd={() => setCourseDir(0)}
+              className={courseDir > 0 ? "continuity-slide-up h-full" : courseDir < 0 ? "continuity-slide-down h-full" : "h-full"}
+            >
+            <LearningNotePanel
               ref={notePanelRef}
               initialNoteId={requestedNote||undefined}
               course={selectedCourse}
@@ -223,6 +233,7 @@ export default function LearningNotesPage() {
               onSaveNote={handleSaveNote}
               onDeleteNote={handleDeleteNote}
             />
+            </div>
             </CollectionFeedback>
           ) : (
             <div className="flex min-h-96 h-full items-center justify-center">

@@ -3,7 +3,9 @@ import { StudyMarkdown } from "@/components/preparation/StudyMarkdown";
 import { moduleFigure } from "@/components/concepts/catalog";
 import { HairlineFigure } from "@/components/concepts/HairlineFigure";
 import { EmptyState } from "@/components/ui/empty-state";
-import { useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type Ref } from "react";
+import { useEffect, useId, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type Ref } from "react";
+import { LayoutGroup, motion, useReducedMotion } from "motion/react";
+import { motionTokens } from "@/lib/motion-tokens";
 import { format } from "date-fns";
 import { DateField } from "@/components/arc/DateField";
 import ReactMarkdown from "react-markdown";
@@ -37,7 +39,8 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { ArcScope } from "@/components/arc/ArcScope";
+import SegmentedControl from "@/vendor/uiarc/registry/components/segmented-control/segmented-control";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {
@@ -53,6 +56,7 @@ import { messageFromAiInvoke } from "@/lib/aiErrors";
 import { noteTextFromAiChat } from "@/lib/aiNoteResponse";
 import type { Tables } from "@/integrations/supabase/types";
 import { trapTabFocus } from "@/components/zenFocus";
+import { captureSharedElement, morphSurfaceOpen, rectOf, useSharedElement, type ContinuityRect } from "@/lib/continuity";
 import "./zen-workspace.css";
 
 type LearningCourse = Tables<"learning_courses">;
@@ -119,13 +123,32 @@ const FORMAT_PROMPT = `你是一位精通 Markdown 和 Obsidian 知识管理的�
 export function LearningNotePanel({ ref, course, notes, onCreateNote, onSaveNote, onDeleteNote, initialNoteId, onSelectedNoteChange }: LearningNotePanelProps) {
   const { t } = useLang();
   const { toast } = useToast();
+  const reduced = useReducedMotion();
+  const noteListGroupId = useId();
   const [selectedNoteId, setSelectedNoteId] = useState<string | undefined>(() => notes[0]?.id);
+  const [noteSwitchDir, setNoteSwitchDir] = useState<-1 | 0 | 1>(0);
   const [draftNoteId, setDraftNoteId] = useState<string | undefined>(() => notes[0]?.id);
   const [activeTab, setActiveTab] = useState<"preview" | "edit">("preview");
+  const previewTitleRef = useRef<HTMLHeadingElement>(null);
+  const editTitleRef = useRef<HTMLInputElement>(null);
+  useSharedElement("learning-note-preview-title", previewTitleRef, { kind: "inScreen", uniformScale: true });
+  useSharedElement("learning-note-edit-title", editTitleRef, { kind: "inScreen", uniformScale: true });
+
+  const switchNoteTab = (next: "preview" | "edit") => {
+    if (next === activeTab) return;
+    if (next === "edit" && previewTitleRef.current) {
+      captureSharedElement("learning-note-edit-title", previewTitleRef.current);
+    } else if (next === "preview" && editTitleRef.current) {
+      captureSharedElement("learning-note-preview-title", editTitleRef.current);
+    }
+    setActiveTab(next);
+  };
   const [isDirty, setIsDirty] = useState(false);
   const [zenMode, setZenMode] = useState(false);
   const [saveStatus, setSaveStatus] = useState<"saved" | "unsaved" | "saving" | "error">("saved");
   const zenToggleRef = useRef<HTMLButtonElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const zenBeforeRectRef = useRef<ContinuityRect | null>(null);
   const wasZenMode = useRef(false);
   const [form, setForm] = useState(() => ({
     title: notes[0]?.title || "",
@@ -170,6 +193,7 @@ export function LearningNotePanel({ ref, course, notes, onCreateNote, onSaveNote
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || event.defaultPrevented) return;
       event.preventDefault();
+      zenBeforeRectRef.current = rectOf(panelRef.current);
       setZenMode(false);
     };
     document.addEventListener("keydown", onKeyDown);
@@ -177,6 +201,15 @@ export function LearningNotePanel({ ref, course, notes, onCreateNote, onSaveNote
   }, [zenMode, isAiDialogOpen]);
 
   useLayoutEffect(() => {
+    if (zenBeforeRectRef.current && panelRef.current) {
+      morphSurfaceOpen(
+        panelRef.current,
+        { rect: zenBeforeRectRef.current, borderRadius: 0 },
+        // Same content before and after: it keeps its real size while the frame grows or shrinks around it.
+        { kind: "fullscreen", targetBorderRadius: 0, fadeDirectChildren: true, content: "reveal" },
+      );
+      zenBeforeRectRef.current = null;
+    }
     if (wasZenMode.current && !zenMode) zenToggleRef.current?.focus();
     wasZenMode.current = zenMode;
   }, [zenMode]);
@@ -321,6 +354,9 @@ export function LearningNotePanel({ ref, course, notes, onCreateNote, onSaveNote
     }
     clearConfirmDeleteTimer();
     setConfirmDelete(false);
+    const prevIdx = notes.findIndex((n) => n.id === selectedNote?.id);
+    const nextIdx = notes.findIndex((n) => n.id === id);
+    if (prevIdx !== -1 && nextIdx !== -1) setNoteSwitchDir(nextIdx > prevIdx ? 1 : -1);
     setSelectedNoteId(id);
     setActiveTab("preview");
   };
@@ -502,6 +538,7 @@ export function LearningNotePanel({ ref, course, notes, onCreateNote, onSaveNote
 
   return (
     <div
+      ref={panelRef}
       className={`h-full min-h-0 flex flex-col bg-background ${zenMode ? "learning-note-panel--zen" : ""}`}
       role={zenMode ? "dialog" : undefined}
       aria-modal={zenMode ? true : undefined}
@@ -533,7 +570,17 @@ export function LearningNotePanel({ ref, course, notes, onCreateNote, onSaveNote
                 </Button>
               </>
             )}
-            <Button ref={zenToggleRef} type="button" variant={zenMode ? "outline" : "secondary"} size="sm" aria-pressed={zenMode} onClick={() => setZenMode((value) => !value)}>
+            <Button
+              ref={zenToggleRef}
+              type="button"
+              variant={zenMode ? "outline" : "secondary"}
+              size="sm"
+              aria-pressed={zenMode}
+              onClick={() => {
+                zenBeforeRectRef.current = rectOf(panelRef.current);
+                setZenMode((value) => !value);
+              }}
+            >
               {zenMode ? <Minimize2 className="mr-1.5 h-4 w-4" /> : <Focus className="mr-1.5 h-4 w-4" />}
               {zenMode ? t("退出专注", "Exit focus") : t("专注学习", "Focus learning")}
             </Button>
@@ -552,24 +599,35 @@ export function LearningNotePanel({ ref, course, notes, onCreateNote, onSaveNote
       ) : (
         <div className="learning-note-panel__body flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-[260px_1fr]">
           <aside className="min-h-0 border-b lg:border-b-0 lg:border-r border-border bg-card">
-            <div className="max-h-56 lg:max-h-none lg:h-full overflow-y-auto p-3 space-y-2">
-              {notes.map((note) => (
+            <LayoutGroup id={noteListGroupId}>
+            <div className="max-h-56 lg:max-h-none lg:h-full overflow-y-auto [scrollbar-gutter:stable] p-3 space-y-2">
+              {notes.map((note) => {
+                const isSelected = selectedNote?.id === note.id;
+                return (
                 <button
                   key={note.id}
                   type="button"
                   onClick={() => handleSelectNote(note.id)}
-                  className={`w-full text-left rounded-xl border px-3 py-2 transition-colors ${
-                    selectedNote?.id === note.id
-                      ? "border-primary/30 bg-muted"
+                  className={`relative isolate w-full text-left rounded-xl border px-3 py-2 transition-colors ${
+                    isSelected
+                      ? "border-primary/30"
                       : "border-border bg-card hover:bg-muted/50"
                   }`}
                 >
-                  <span className="block text-sm font-medium text-foreground truncate">{note.title}</span>
-                  <span className="block mt-1 text-[11px] text-muted-foreground">
+                  {isSelected && (
+                    <motion.span
+                      aria-hidden="true"
+                      layoutId="learning-note-selected"
+                      className="pointer-events-none absolute inset-0 z-0 rounded-[inherit] bg-muted"
+                      transition={reduced ? { duration: 0 } : motionTokens.spring.responsive}
+                    />
+                  )}
+                  <span className="relative z-10 block text-sm font-medium text-foreground truncate">{note.title}</span>
+                  <span className="relative z-10 block mt-1 text-[11px] text-muted-foreground">
                     {note.note_date ? format(new Date(`${note.note_date}T00:00:00`), "yyyy/MM/dd") : t("未设置日期", "No date")}
                   </span>
                   {(note.tags || []).length > 0 && (
-                    <span className="mt-2 flex flex-wrap gap-1">
+                    <span className="relative z-10 mt-2 flex flex-wrap gap-1">
                       {(note.tags || []).slice(0, 2).map((tag: string) => (
                         <Badge key={tag} variant="secondary" className="text-[10px] px-1.5 py-0">
                           {tag}
@@ -578,23 +636,26 @@ export function LearningNotePanel({ ref, course, notes, onCreateNote, onSaveNote
                     </span>
                   )}
                 </button>
-              ))}
+                );
+              })}
             </div>
+            </LayoutGroup>
           </aside>
 
           <section className="min-h-0 flex flex-col p-4">
-            <Tabs value={activeTab} onValueChange={(val) => setActiveTab(val as "preview" | "edit")} className="min-h-0 flex-1 flex flex-col">
+            <div className="min-h-0 flex-1 flex flex-col">
               <div className="flex flex-wrap items-center gap-2 justify-between mb-3">
-                <TabsList>
-                  <TabsTrigger value="preview">
-                    <Eye className="h-3.5 w-3.5 mr-1" />
-                    {t("预览", "Preview")}
-                  </TabsTrigger>
-                  <TabsTrigger value="edit">
-                    <Edit2 className="h-3.5 w-3.5 mr-1" />
-                    {t("编辑", "Edit")}
-                  </TabsTrigger>
-                </TabsList>
+                <ArcScope>
+                  <SegmentedControl
+                    label={t("笔记视图", "Note view")}
+                    value={activeTab}
+                    onValueChange={(val) => switchNoteTab(val as "preview" | "edit")}
+                    options={[
+                      { value: "preview", label: t("预览", "Preview") },
+                      { value: "edit", label: t("编辑", "Edit") },
+                    ]}
+                  />
+                </ArcScope>
 
                 <div className="flex flex-wrap items-center justify-end gap-2">
                   {/* AI Assistant Menu Button */}
@@ -646,11 +707,12 @@ export function LearningNotePanel({ ref, course, notes, onCreateNote, onSaveNote
                 </div>
               </div>
 
-              <TabsContent value="preview" className="mt-0 min-h-0 flex-1">
-                <div className="h-full min-h-[360px] overflow-y-auto rounded-2xl border border-border bg-card p-6">
+              {activeTab === "preview" && (
+                <div key={`preview:${selectedNote?.id ?? "draft"}`} className={`mt-0 min-h-0 flex-1 ${noteSwitchDir > 0 ? "continuity-slide-up" : noteSwitchDir < 0 ? "continuity-slide-down" : "continuity-slide-left"}`}>
+                  <div className="h-full min-h-[360px] overflow-y-auto [scrollbar-gutter:stable] rounded-2xl border border-border bg-card p-6">
                   <div className="mb-6 border-b border-border pb-4 flex items-start justify-between gap-4">
                     <div>
-                      <Heading as="h3" className="text-2xl font-bold text-foreground tracking-tight">{form.title || t("未命名笔记", "Untitled Note")}</Heading>
+                      <Heading ref={previewTitleRef} as="h3" className="text-2xl font-bold text-foreground tracking-tight inline-block">{form.title || t("未命名笔记", "Untitled Note")}</Heading>
                       <div className="mt-2.5 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                         {form.note_date && <span className="font-mono bg-muted/60 px-2 py-0.5 rounded-md">{format(new Date(`${form.note_date}T00:00:00`), "yyyy/MM/dd")}</span>}
                         {textToTags(form.tagsText).map((tag) => (
@@ -663,7 +725,7 @@ export function LearningNotePanel({ ref, course, notes, onCreateNote, onSaveNote
                     <Button
                       variant="ghost"
                       size="sm"
-                      onClick={() => setActiveTab("edit")}
+                      onClick={() => switchNoteTab("edit")}
                       className="text-xs text-muted-foreground hover:text-foreground hover:bg-muted shrink-0"
                     >
                       <Edit2 className="h-3.5 w-3.5 mr-1" />
@@ -675,15 +737,18 @@ export function LearningNotePanel({ ref, course, notes, onCreateNote, onSaveNote
                       {form.content || t("*(尚无内容)*", "*(No content yet)*")}
                     </StudyMarkdown>
                   </div>
+                  </div>
                 </div>
-              </TabsContent>
+              )}
 
-              <TabsContent value="edit" className="mt-0 min-h-0 flex-1">
-                <div className="h-full min-h-0 flex flex-col gap-3 rounded-2xl border border-border bg-card p-4">
+              {activeTab === "edit" && (
+                <div key={`edit:${selectedNote?.id ?? "draft"}`} className="mt-0 min-h-0 flex-1 continuity-slide-right">
+                  <div className="h-full min-h-0 flex flex-col gap-3 rounded-2xl border border-border bg-card p-4">
                   <div className="grid min-w-0 gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,13rem)]">
                     <div className="min-w-0">
                       <Label htmlFor="learning-note-title" className="text-foreground text-sm">{t("标题", "Title")}</Label>
                       <Input
+                        ref={editTitleRef}
                         id="learning-note-title"
                         value={form.title}
                         onChange={(e) => { setForm({ ...form, title: e.target.value }); markDirty(); }}
@@ -719,12 +784,13 @@ export function LearningNotePanel({ ref, course, notes, onCreateNote, onSaveNote
                       id="learning-note-content"
                       value={form.content}
                       onChange={(e) => { setForm({ ...form, content: e.target.value }); markDirty(); }}
-                      className="min-h-[300px] flex-1 resize-none border-border text-foreground font-mono text-sm leading-relaxed p-3"
+                      className="min-h-[300px] flex-1 resize-none [scrollbar-gutter:stable] border-border text-foreground font-mono text-sm leading-relaxed p-3"
                     />
                   </div>
+                  </div>
                 </div>
-              </TabsContent>
-            </Tabs>
+              )}
+            </div>
           </section>
         </div>
       )}
@@ -741,24 +807,20 @@ export function LearningNotePanel({ ref, course, notes, onCreateNote, onSaveNote
 
           <div className="flex-1 min-h-0 overflow-y-auto py-4 space-y-5">
             {/* Mode Switcher */}
-            <Tabs
-              value={aiToolMode}
-              onValueChange={(value) => {
-                setAiToolMode(value as "polish" | "format");
-                setGeneratedResult(null);
-              }}
-            >
-              <TabsList>
-                <TabsTrigger value="polish" className="text-xs">
-                  <Wand2 className="h-3.5 w-3.5 mr-1.5" />
-                  {t("内容润色", "Content Polish")}
-                </TabsTrigger>
-                <TabsTrigger value="format" className="text-xs">
-                  <FileText className="h-3.5 w-3.5 mr-1.5" />
-                  {t("格式排版优化", "Format Optimization")}
-                </TabsTrigger>
-              </TabsList>
-            </Tabs>
+            <ArcScope>
+              <SegmentedControl
+                label={t("AI 工具模式", "AI tool mode")}
+                value={aiToolMode}
+                onValueChange={(value) => {
+                  setAiToolMode(value as "polish" | "format");
+                  setGeneratedResult(null);
+                }}
+                options={[
+                  { value: "polish", label: t("内容润色", "Content Polish") },
+                  { value: "format", label: t("格式排版优化", "Format Optimization") },
+                ]}
+              />
+            </ArcScope>
 
             {/* Mode 1: Polish Options */}
             {aiToolMode === "polish" && (

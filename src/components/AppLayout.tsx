@@ -1,5 +1,5 @@
 import { Heading, Paragraph } from "@/components/ui/typography";
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type Context, type ReactNode, type RefObject } from "react";
 import { Outlet, useLocation } from "react-router-dom";
 import { Suspense } from "react";
 import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
@@ -13,6 +13,7 @@ import { RouteLoadBoundary } from "@/components/RouteLoadBoundary";
 import { RouteSkeleton, isFullBleedPath, routeSkeletonSpec } from "@/components/routeSkeletons";
 import { cn } from "@/lib/utils";
 import { HairlineFigure, type HairlineName } from "@/components/concepts/HairlineFigure";
+import { installContinuityOriginTracker, prefersReducedMotionNow, useSharedElement } from "@/lib/continuity";
 
 interface AppLayoutProps {
   children: React.ReactNode;
@@ -38,35 +39,32 @@ type PageChrome = {
 
 const EMPTY_CHROME: PageChrome = { mounted: false, header: true, fullBleed: false };
 
-const AppShellContext = createContext<{ setChrome: (chrome: PageChrome) => void } | null>(null);
+type AppShellContextValue = { setChrome: (chrome: PageChrome) => void };
+
+// Keep a single context instance across Vite HMR / Fast Refresh reloads so
+// lazy-loaded pages and the mounted AppShell never see different contexts and
+// nest a second AppChrome (duplicate header + empty sidebar spacer).
+const APP_SHELL_CONTEXT_KEY = Symbol.for("vlife.AppShellContext");
+const appShellGlobal = globalThis as typeof globalThis & {
+  [APP_SHELL_CONTEXT_KEY]?: Context<AppShellContextValue | null>;
+};
+const AppShellContext =
+  appShellGlobal[APP_SHELL_CONTEXT_KEY] ??
+  (appShellGlobal[APP_SHELL_CONTEXT_KEY] = createContext<AppShellContextValue | null>(null));
 
 function PageHeader({ title, description, actions, concept }: { title: string; description?: ReactNode; actions?: ReactNode; concept?: HairlineName }) {
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  useSharedElement("route-page-title", headingRef, { kind: "fullscreen", uniformScale: true });
   return (
     <header className={cn("page-header", concept && "has-concept")}>
       <div className="page-header-copy min-w-0">
-        <Heading as="h1" className="heading-font text-foreground">{title}</Heading>
+        <Heading ref={headingRef} as="h1" className="heading-font text-foreground">{title}</Heading>
         {description && <Paragraph>{description}</Paragraph>}
       </div>
       {actions && <div className="page-header-actions">{actions}</div>}
       {concept && <HairlineFigure name={concept} className="page-header-art" />}
     </header>
   );
-}
-
-/** The bar title stays hidden while the page's own large title is on screen. */
-function useScrolledPast(target: HTMLElement | Window | null, offset = 56) {
-  const [past, setPast] = useState(false);
-  useEffect(() => {
-    if (!target) return;
-    const read = () => {
-      const y = target instanceof Window ? target.scrollY : target.scrollTop;
-      setPast(y > offset);
-    };
-    read();
-    target.addEventListener("scroll", read, { passive: true });
-    return () => target.removeEventListener("scroll", read);
-  }, [target, offset]);
-  return past;
 }
 
 function PageFrame({
@@ -85,14 +83,71 @@ function PageFrame({
   );
 }
 
-function BarTitle({ title, visible, asHeading }: { title?: string; visible: boolean; asHeading?: boolean }) {
+const BAR_TITLE_CLASS = "text-[13px] font-medium text-muted-foreground";
+const TUCK_START = 14;
+const TUCK_END = 62;
+
+/**
+ * The page's large title tucking into the top bar as it scrolls away.
+ * Scroll position is written straight to the element (one rAF-coalesced style write per
+ * frame), so scrolling never re-renders the shell around it.
+ */
+function BarTitle({ title, tucks, scroller, asHeading }: {
+  title?: string;
+  /** The page shows its own large title, so the bar copy only appears once that has scrolled away. */
+  tucks: boolean;
+  scroller: HTMLElement | Window | null;
+  asHeading?: boolean;
+}) {
+  const ref = useRef<HTMLParagraphElement>(null);
+  const follows = !!title && tucks && !asHeading;
+
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    if (!follows) {
+      el.style.opacity = "";
+      el.style.transform = "";
+      el.removeAttribute("aria-hidden");
+      return;
+    }
+
+    let frame = 0;
+    let last = -1;
+    const apply = () => {
+      frame = 0;
+      const y = !scroller ? 0 : scroller instanceof Window ? scroller.scrollY : scroller.scrollTop;
+      const raw = Math.min(1, Math.max(0, (y - TUCK_START) / (TUCK_END - TUCK_START)));
+      // Reduced motion keeps the state change and drops the travel.
+      const progress = prefersReducedMotionNow() ? (raw > 0.5 ? 1 : 0) : raw;
+      if (progress === last) return;
+      const wasShown = last > 0.08;
+      last = progress;
+      el.style.opacity = progress.toFixed(3);
+      el.style.transform = progress === 1 || prefersReducedMotionNow() ? "" : `translate3d(0, ${((1 - progress) * 7).toFixed(2)}px, 0)`;
+      const shown = progress > 0.08;
+      if (shown !== wasShown || !el.hasAttribute("data-tuck")) {
+        el.setAttribute("data-tuck", shown ? "in" : "out");
+        if (shown) el.removeAttribute("aria-hidden");
+        else el.setAttribute("aria-hidden", "true");
+      }
+    };
+    const onScroll = () => {
+      if (!frame) frame = window.requestAnimationFrame(apply);
+    };
+
+    apply();
+    scroller?.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      if (frame) window.cancelAnimationFrame(frame);
+      scroller?.removeEventListener("scroll", onScroll);
+      el.removeAttribute("data-tuck");
+    };
+  }, [follows, scroller, title]);
+
   if (!title) return null;
-  const className = cn(
-    "text-[13px] font-medium text-muted-foreground transition-opacity duration-200",
-    asHeading ? "" : visible ? "opacity-100" : "opacity-0",
-  );
-  if (asHeading) return <Heading as="h1" className={className}>{title}</Heading>;
-  return <Paragraph className={className} aria-hidden={!visible || undefined}>{title}</Paragraph>;
+  if (asHeading) return <Heading as="h1" className={BAR_TITLE_CLASS}>{title}</Heading>;
+  return <Paragraph ref={ref} className={BAR_TITLE_CLASS}>{title}</Paragraph>;
 }
 
 function AppChrome({
@@ -108,18 +163,17 @@ function AppChrome({
   const isMobile = useIsMobile();
   const { isDemo } = useDemoMode();
   const [scroller, setScroller] = useState<HTMLElement | Window | null>(null);
-  const scrolled = useScrolledPast(scroller);
-  const barTitleVisible = !showPageHeader || scrolled;
 
   useEffect(() => {
+    installContinuityOriginTracker();
     setScroller(isMobile ? window : mainRef.current);
   }, [isMobile, mainRef]);
 
-  const bar = <BarTitle title={title} visible={barTitleVisible} asHeading={barAsHeading} />;
+  const bar = <BarTitle title={title} tucks={showPageHeader} scroller={scroller} asHeading={barAsHeading} />;
 
   if (isMobile) {
     return (
-      <div className={`min-h-screen bg-background text-foreground pb-16 ${isDemo ? "pt-10" : ""}`}>
+      <div className={`app-shell-frame min-h-screen bg-background text-foreground pb-16 ${isDemo ? "pt-10" : ""}`}>
         <header
           className="sticky z-30 bg-background/90 backdrop-blur-md border-b border-border px-4 h-12 flex items-center"
           style={{ top: isDemo ? "40px" : "0px" }}
@@ -135,7 +189,7 @@ function AppChrome({
 
   return (
     <SidebarProvider>
-      <div className={`${fullBleed ? "h-screen" : "min-h-screen"} flex w-full bg-background text-foreground ${isDemo ? "pt-10" : ""}`}>
+      <div className={`app-shell-frame ${fullBleed ? "h-screen" : "min-h-screen"} flex w-full bg-background text-foreground ${isDemo ? "pt-10" : ""}`}>
         <AppSidebar />
         <div className="flex-1 flex flex-col min-w-0">
           <header className="h-12 flex items-center border-b border-border px-4 gap-3 shrink-0 bg-background">
@@ -143,7 +197,7 @@ function AppChrome({
             {bar}
             <AppCommandPalette />
           </header>
-          <main ref={mainRef} className={`flex-1 min-h-0 overflow-auto bg-background ${fullBleed ? "" : "flex justify-center"}`}>
+          <main ref={mainRef} className={`flex-1 min-h-0 bg-background ${fullBleed ? "overflow-auto [scrollbar-gutter:stable]" : "flex justify-center"}`}>
             {children}
           </main>
         </div>

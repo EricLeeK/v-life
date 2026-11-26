@@ -1,6 +1,7 @@
 import { Heading, Paragraph } from "@/components/ui/typography";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { AppLayout } from "@/components/AppLayout";
+import { captureSharedElement, recordOriginElement } from "@/lib/continuity";
 import { Progress } from "@/components/ui/progress";
 import { Button } from "@/components/ui/button";
 import { SectionDisclosure } from "@/components/ui/section-disclosure";
@@ -166,11 +167,15 @@ function FeatureCard({ icon, title, description, status, statusColor, onClick }:
   onClick?: () => void;
 }) {
   const sc = statusColor ? CAT[statusColor] : null;
+  const titleRef = useRef<HTMLParagraphElement>(null);
   return (
     <button
       type="button"
       className="module-card w-full min-h-24 text-left card-premium p-4 cursor-pointer group focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-      onClick={onClick}
+      onClick={() => {
+        if (titleRef.current) captureSharedElement("route-page-title", titleRef.current);
+        onClick?.();
+      }}
     >
       <div className="flex items-start justify-between mb-2">
         <div className="module-icon h-8 w-8 rounded-md bg-muted flex items-center justify-center">
@@ -183,7 +188,7 @@ function FeatureCard({ icon, title, description, status, statusColor, onClick }:
         )}
       </div>
       <div className="mt-2 flex items-center justify-between gap-2">
-        <Paragraph className="text-sm font-semibold text-foreground">{title}</Paragraph>
+        <Paragraph ref={titleRef} className="text-sm font-semibold text-foreground inline-block">{title}</Paragraph>
         <ArrowRight aria-hidden="true" className="module-arrow h-3.5 w-3.5 shrink-0 text-muted-foreground" />
       </div>
       <Paragraph className="text-xs text-muted-foreground mt-1 leading-relaxed">{description}</Paragraph>
@@ -761,9 +766,13 @@ export default function DashboardPage() {
             <Button
               type="button"
               variant="outline"
+              data-ai-chat-origin
               aria-label={t("打开 AI 助手", "Open AI Assistant")}
               className="capture-button min-h-11 justify-start px-3"
-              onClick={() => window.dispatchEvent(new CustomEvent("open-ai-chat"))}
+              onClick={(event) => {
+                recordOriginElement(event.currentTarget, event.detail === 0 ? "keyboard" : "pointer");
+                window.dispatchEvent(new CustomEvent("open-ai-chat"));
+              }}
             >
               <span className="capture-icon flex h-6 w-6 items-center justify-center rounded-[5px] bg-muted text-muted-foreground"><Sparkles className="h-4 w-4" /></span>
               <span>{t("AI 快速记", "AI capture")}</span>

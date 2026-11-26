@@ -1,4 +1,7 @@
 import { Paragraph } from "@/components/ui/typography";
+import { useId } from "react";
+import { LayoutGroup, motion, useReducedMotion } from "motion/react";
+import { motionTokens } from "@/lib/motion-tokens";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -35,6 +38,8 @@ export function LearningCourseSidebar({
   onReorder,
 }: LearningCourseSidebarProps) {
   const { t } = useLang();
+  const reduced = useReducedMotion();
+  const groupId = useId();
 
   const handleReorder = (orderedIds: string[]) => {
     const reordered = orderedIds
@@ -53,7 +58,7 @@ export function LearningCourseSidebar({
         {t("新建课程", "New Course")}
       </Button>
 
-      <div className="flex-1 overflow-y-auto scrollbar-thin pr-1">
+      <div className="flex-1 overflow-y-auto scrollbar-thin [scrollbar-gutter:stable] pr-1">
         {courses.length === 0 ? (
           <div className="h-full flex flex-col items-center justify-center text-center px-4 text-muted-foreground">
             <BookOpen className="h-8 w-8 mb-2 opacity-60" />
@@ -61,6 +66,7 @@ export function LearningCourseSidebar({
             <Paragraph className="text-xs mt-1">{t("先创建一个课程，再添加学习笔记。", "Create a course first, then add notes.")}</Paragraph>
           </div>
         ) : (
+          <LayoutGroup id={groupId}>
           <SortableList
             items={courses}
             itemId={(course) => course.id}
@@ -70,14 +76,22 @@ export function LearningCourseSidebar({
             labelItem={(course) => course.name}
             renderItem={(course) => (
               <div
-                className={`card-premium cursor-pointer px-3 py-2.5 ${
+                className={`card-premium relative isolate cursor-pointer px-3 py-2.5 ${
                   selectedId === course.id
-                    ? "!border-primary/30 !shadow-sm bg-muted/40"
+                    ? "!border-primary/30 !shadow-sm"
                     : ""
                 }`}
                 onClick={() => onSelect(course.id)}
               >
-                <div className="flex items-center gap-2">
+                {selectedId === course.id && (
+                  <motion.span
+                    aria-hidden="true"
+                    layoutId="learning-course-selected"
+                    className="pointer-events-none absolute inset-0 z-0 rounded-[inherit] bg-muted/55"
+                    transition={reduced ? { duration: 0 } : motionTokens.spring.responsive}
+                  />
+                )}
+                <div className="relative z-10 flex items-center gap-2">
                   <SortableHandle className="shrink-0 -ml-1 p-0.5 rounded text-muted-foreground/40 hover:text-muted-foreground" />
                   <span
                     className="h-2.5 w-2.5 rounded-full shrink-0"
@@ -110,16 +124,17 @@ export function LearningCourseSidebar({
                   </DropdownMenu>
                 </div>
                 {course.description && (
-                  <Paragraph className="mt-1.5 text-[11px] text-muted-foreground line-clamp-2">{course.description}</Paragraph>
+                  <Paragraph className="relative z-10 mt-1.5 text-[11px] text-muted-foreground line-clamp-2">{course.description}</Paragraph>
                 )}
                 {noteCounts[course.id] !== undefined && (
-                  <Paragraph className="mt-2 text-[10px] text-muted-foreground">
+                  <Paragraph className="relative z-10 mt-2 text-[10px] text-muted-foreground">
                     {t(`${noteCounts[course.id]} 条笔记`, `${noteCounts[course.id]} notes`)}
                   </Paragraph>
                 )}
               </div>
             )}
           />
+          </LayoutGroup>
         )}
       </div>
     </div>

@@ -1,8 +1,6 @@
 import { LayoutDashboard, Carrot, Package, CalendarDays, Flame, Wallet, CheckSquare, CalendarCheck, Target, Lightbulb, Settings, Scale, LogOut, Kanban, BookOpen, ShoppingBag, Sparkles } from "@/components/icons/ModuleIcons";
 import { NavLink } from "@/components/NavLink";
-import { useId } from "react";
-import { LayoutGroup, motion, useReducedMotion } from "motion/react";
-import { motionTokens } from "@/lib/motion-tokens";
+import { TravelIndicator } from "@/components/ui/travel-indicator";
 import { LangToggle } from "@/components/LangToggle";
 import { POINTS_FEATURE_ENABLED } from "@/lib/featureFlags";
 import { useLang } from "@/contexts/LanguageContext";
@@ -24,9 +22,13 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar";
 
+const navLinkClassName =
+  "relative !overflow-visible rounded-md text-muted-foreground transition-colors hover:bg-foreground/[0.06] hover:text-foreground aria-[current=page]:hover:bg-transparent aria-[current=page]:active:bg-transparent";
+const activeLinkClassName = "font-semibold text-foreground";
+const activeIndicatorClassName =
+  "pointer-events-none absolute inset-0 z-0 rounded-md bg-foreground/[0.16] before:absolute before:inset-y-2 before:left-0.5 before:rounded-full before:border-l-2 before:border-foreground";
+
 export function AppSidebar() {
-  const groupId = useId();
-  const reduced = useReducedMotion();
   const { state } = useSidebar();
   const collapsed = state === "collapsed";
   const location = useLocation();
@@ -83,6 +85,7 @@ export function AppSidebar() {
   return (
     <Sidebar
       collapsible="icon"
+      data-shell-fixed="top"
       role="navigation"
       aria-label={t("主导航", "Main navigation")}
       className={`isolate border-r border-border bg-background ${isDemo ? "md:top-10 md:h-[calc(100svh-2.5rem)]" : ""}`}
@@ -98,7 +101,6 @@ export function AppSidebar() {
         </div>
       </SidebarHeader>
 
-      <LayoutGroup id={groupId}>
       <SidebarContent className="[scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {visibleGroups.map((group) => (
           <SidebarGroup key={group.label} className="py-1">
@@ -111,11 +113,11 @@ export function AppSidebar() {
                       <NavLink
                         to={item.url}
                         end={item.url === "/"}
-                        className="relative text-muted-foreground hover:bg-muted hover:text-foreground transition-colors rounded-md"
-                        activeClassName="text-foreground font-medium"
+                        className={navLinkClassName}
+                        activeClassName={activeLinkClassName}
                       >
                         {({ isActive }) => <>
-                        {isActive && <motion.span aria-hidden="true" layoutId="sidebar-active" className="absolute inset-0 z-0 rounded-md bg-muted" transition={reduced ? { duration: 0 } : motionTokens.spring.responsive} />}
+                        {isActive && <TravelIndicator group="sidebar-active" className={activeIndicatorClassName} />}
                         <item.icon className="relative z-10 h-4 w-4 shrink-0" />
                         {!collapsed && <span className="relative z-10">{item.title}</span>}
                         </>}
@@ -136,11 +138,11 @@ export function AppSidebar() {
               <SidebarMenuButton asChild tooltip={t("商店", "Shop")}>
                 <NavLink
                   to="/shop"
-                  className="relative text-muted-foreground hover:bg-muted hover:text-foreground transition-colors rounded-md"
-                  activeClassName="text-foreground font-medium"
+                  className={navLinkClassName}
+                  activeClassName={activeLinkClassName}
                 >
                   {({ isActive }) => <>
-                  {isActive && <motion.span aria-hidden="true" layoutId="sidebar-active" className="absolute inset-0 z-0 rounded-md bg-muted" transition={reduced ? { duration: 0 } : motionTokens.spring.responsive} />}
+                  {isActive && <TravelIndicator group="sidebar-active" className={activeIndicatorClassName} />}
                   <ShoppingBag className="relative z-10 h-4 w-4 shrink-0" />
                   {!collapsed && <span className="relative z-10">{t("商店", "Shop")}</span>}
                   </>}
@@ -155,11 +157,11 @@ export function AppSidebar() {
             <SidebarMenuButton asChild tooltip={t("设置", "Settings")}>
               <NavLink
                 to="/settings"
-                className="relative text-muted-foreground hover:bg-muted hover:text-foreground transition-colors rounded-md"
-                activeClassName="text-foreground font-medium"
+                className={navLinkClassName}
+                activeClassName={activeLinkClassName}
               >
                 {({ isActive }) => <>
-                {isActive && <motion.span aria-hidden="true" layoutId="sidebar-active" className="absolute inset-0 z-0 rounded-md bg-muted" transition={reduced ? { duration: 0 } : motionTokens.spring.responsive} />}
+                {isActive && <TravelIndicator group="sidebar-active" className={activeIndicatorClassName} />}
                 <Settings className="relative z-10 h-4 w-4 shrink-0" />
                 {!collapsed && <span className="relative z-10">{t("设置", "Settings")}</span>}
                 </>}
@@ -168,7 +170,11 @@ export function AppSidebar() {
           </SidebarMenuItem>
           {!isDemo && (
             <SidebarMenuItem>
-              <SidebarMenuButton tooltip={t("退出登录", "Log out")} onClick={signOut}>
+              <SidebarMenuButton
+                tooltip={t("退出登录", "Log out")}
+                onClick={signOut}
+                className="text-muted-foreground hover:bg-muted hover:text-foreground transition-colors rounded-md"
+              >
                 <LogOut className="h-4 w-4 shrink-0" />
                 {!collapsed && <span>{t("退出登录", "Log out")}</span>}
               </SidebarMenuButton>
@@ -176,7 +182,6 @@ export function AppSidebar() {
           )}
         </SidebarMenu>
       </SidebarFooter>
-      </LayoutGroup>
     </Sidebar>
   );
 }

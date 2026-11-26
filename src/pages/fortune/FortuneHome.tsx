@@ -1,5 +1,6 @@
 import { Heading, Paragraph } from "@/components/ui/typography";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useSharedElement } from "@/lib/continuity";
 import { AppLayout } from "@/components/AppLayout";
 import { AlmanacCard } from "@/components/fortune/AlmanacCard";
 import { DailyHero } from "@/components/fortune/DailyHero";
@@ -40,6 +41,8 @@ export default function FortuneHome() {
   const { data: cache, isFetched: cacheFetched, isLoading: cacheLoading } = useFortuneDailyCache(date);
   const upsert = useUpsertFortuneDailyCache();
   const generating = useRef(false);
+  const homeHeadingRef = useRef<HTMLHeadingElement>(null);
+  useSharedElement("fortune-home-heading", homeHeadingRef, { kind: "fullscreen", uniformScale: true });
   const [aiBody, setAiBody] = useState<string | null>(null);
   const [horoscope, setHoroscope] = useState<HoroscopeDay | null>(null);
   const [horoscopeReady, setHoroscopeReady] = useState(!profile?.zodiac_sign);
@@ -202,7 +205,7 @@ export default function FortuneHome() {
     <AppLayout title={t("运势", "Fortune")} header={false}>
       <div className="space-y-10">
         <section>
-          <Heading as="h1"
+          <Heading ref={homeHeadingRef} data-fortune-home-heading as="h1"
             className="font-semibold leading-[1.15] tracking-tight text-foreground heading-font"
             style={{ fontSize: "clamp(28px, 3.2vw, 42px)" }}
           >

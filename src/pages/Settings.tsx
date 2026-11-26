@@ -10,6 +10,9 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { ArcScope } from "@/components/arc/ArcScope";
+import SegmentedControl from "@/vendor/uiarc/registry/components/segmented-control/segmented-control";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { useSettings, useUpdateSettings } from "@/hooks/useData";
 import { SettingsNav, type SettingsSection } from "@/components/SettingsNav";
@@ -55,10 +58,13 @@ const SETTINGS_SECTIONS: SettingsSection[] = [
   { id: "settings-data", zh: "数据", en: "Data" },
 ];
 
-// Deep equality check to detect unsaved changes
+const SYSTEM_KEYS = new Set(["id", "created_at", "updated_at"]);
+
+// Deep equality check to detect unsaved changes (ignoring server-managed timestamps)
 function hasChanges(local: Record<string, any>, server: Record<string, any>): boolean {
   const keys = new Set([...Object.keys(local), ...Object.keys(server)]);
   for (const key of keys) {
+    if (SYSTEM_KEYS.has(key)) continue;
     const a = JSON.stringify(local[key]);
     const b = JSON.stringify(server[key]);
     if (a !== b) return true;
@@ -180,16 +186,27 @@ export default function SettingsPage() {
     setDraft((prev) => prev ? { ...prev, [key]: value } : prev);
   };
 
+  const saveInstant = async (key: string, value: any) => {
+    const previous = draft[key];
+    setDraft((prev) => (prev ? { ...prev, [key]: value } : prev));
+    try {
+      await updateSettings.mutateAsync({ [key]: value });
+    } catch (e: unknown) {
+      setDraft((prev) => (prev ? { ...prev, [key]: previous } : prev));
+      const msg = e instanceof Error ? e.message : String(e);
+      toast({ title: t("保存失败", "Save failed"), description: msg, variant: "destructive" });
+    }
+  };
+
   const handleSave = async () => {
     if (!dirty) return;
     setSaving(true);
     try {
       // Only send changed keys — skip system fields
-      const SKIP = new Set(["id", "created_at", "updated_at"]);
       const changes: Record<string, any> = {};
       const keys = new Set([...Object.keys(draft), ...Object.keys(settings)]);
       for (const key of keys) {
-        if (SKIP.has(key)) continue;
+        if (SYSTEM_KEYS.has(key)) continue;
         if (JSON.stringify(draft[key]) !== JSON.stringify(settings[key])) {
           changes[key] = draft[key];
         }
@@ -275,33 +292,26 @@ export default function SettingsPage() {
 
   return (
     <AppLayout title={t("设置", "Settings")}>
-      {/* Desktop: viewport-height inner scroller so the sticky nav pins inside it
-          (the app column grows beyond the viewport and window-level scrolling
-          would never trigger the nav's sticky). Mobile keeps page scrolling. */}
-      <div className="md:h-[calc(100vh_-_3rem)] md:overflow-y-auto md:-mx-6 lg:-mx-10 md:-my-6 md:pb-6">
-      <SettingsNav
-        sections={SETTINGS_SECTIONS}
-        headerRow={dirty ? (
-          <div className="px-4 md:px-6 lg:px-10 py-2 flex items-center justify-between border-b border-border/60">
-            <span className="text-[13px] text-[#d17847] font-medium">{t("有未保存的更改", "Unsaved changes")}</span>
-            <div className="flex gap-2">
-              <Button variant="ghost" size="sm" className="text-muted-foreground" onClick={handleDiscard}>
-                {t("撤销", "Discard")}
-              </Button>
-              <Button size="sm" className="bg-primary hover:bg-primary/90 text-primary-foreground gap-1.5" onClick={handleSave} disabled={saving}>
-                <Save className="h-3.5 w-3.5" />
-                {saving ? t("保存中...", "Saving...") : t("保存", "Save")}
-              </Button>
-            </div>
-          </div>
-        ) : undefined}
-      />
+      <div className="grid max-w-5xl gap-6 md:grid-cols-[11.5rem_minmax(0,1fr)] md:items-start lg:gap-8">
+        <SettingsNav sections={SETTINGS_SECTIONS} />
 
-      {/* Restore the horizontal padding the full-bleed scroller negated above
-          (mobile keeps AppLayout's p-4 since the negative margins are md: only). */}
-      <div className="mt-2 space-y-10 md:px-6 lg:px-10">
-        <section id="settings-general" className="scroll-mt-24 space-y-6">
-          <Heading as="h2" className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{t("通用", "General")}</Heading>
+        <div className="min-w-0 space-y-8">
+          {dirty && (
+            <div className="sticky top-4 z-20 flex items-center justify-between gap-3 rounded-2xl border border-border bg-card/95 px-4 py-2.5 shadow-sm backdrop-blur-md">
+              <span className="text-[13px] font-medium text-[#d17847]">{t("有未保存的更改", "Unsaved changes")}</span>
+              <div className="flex gap-2">
+                <Button variant="ghost" size="sm" className="text-muted-foreground" onClick={handleDiscard}>
+                  {t("撤销", "Discard")}
+                </Button>
+                <Button size="sm" className="bg-primary hover:bg-primary/90 text-primary-foreground gap-1.5" onClick={handleSave} disabled={saving}>
+                  <Save className="h-3.5 w-3.5" />
+                  {saving ? t("保存中...", "Saving...") : t("保存", "Save")}
+                </Button>
+              </div>
+            </div>
+          )}
+
+          <section id="settings-general" className="scroll-mt-6 space-y-6">
         {/* Account & Appearance */}
         <Card>
           <CardHeader><CardTitle className="text-base">{t("账号与外观", "Account & Appearance")}</CardTitle></CardHeader>
@@ -318,29 +328,38 @@ export default function SettingsPage() {
                 {t("设置后会在首页问候语中显示", "Shown in the greeting on your dashboard")}
               </Paragraph>
             </div>
-            <div>
-              <Label htmlFor="theme-select">{t("主题模式", "Theme Mode")}</Label>
-              <Select value={theme || "system"} onValueChange={(v) => setTheme(v)}>
-                <SelectTrigger id="theme-select" className="w-full sm:w-[200px] mt-1"><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="light">{t("浅色 (Cream)", "Light (Cream)")}</SelectItem>
-                  <SelectItem value="dark">{t("深色 (Charcoal)", "Dark (Charcoal)")}</SelectItem>
-                  <SelectItem value="system">{t("跟随系统", "System")}</SelectItem>
-                </SelectContent>
-              </Select>
-              <Paragraph className="text-xs text-muted-foreground mt-1">
+            <div className="space-y-1.5">
+              <Label>{t("主题模式", "Theme Mode")}</Label>
+              <div>
+                <ArcScope>
+                  <SegmentedControl
+                    label={t("主题模式", "Theme Mode")}
+                    value={theme || "system"}
+                    onValueChange={(v) => setTheme(v)}
+                    options={[
+                      { value: "light", label: t("浅色", "Light") },
+                      { value: "dark", label: t("深色", "Dark") },
+                      { value: "system", label: t("跟随系统", "System") },
+                    ]}
+                  />
+                </ArcScope>
+              </div>
+              <Paragraph className="text-xs text-muted-foreground">
                 {t("可以在浅色暖奶油与深色炭灰主题间自由切换", "Switch between Light Cream and Dark Charcoal themes")}
               </Paragraph>
             </div>
-            <div>
-              <Label htmlFor="icon-style">{t("图标风格", "Icon style")}</Label>
-              <Select value={iconStyle} onValueChange={setIconStyle}>
-                <SelectTrigger id="icon-style" className="w-full sm:w-[200px] mt-1"><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  {iconStyles.map(({ value, zh, en }) =>
-                    <SelectItem key={value} value={value}>{t(zh, en)}</SelectItem>)}
-                </SelectContent>
-              </Select>
+            <div className="space-y-1.5">
+              <Label>{t("图标风格", "Icon style")}</Label>
+              <div>
+                <ArcScope>
+                  <SegmentedControl
+                    label={t("图标风格", "Icon style")}
+                    value={iconStyle}
+                    onValueChange={setIconStyle}
+                    options={iconStyles.map(({ value, zh, en }) => ({ value, label: t(zh, en) }))}
+                  />
+                </ArcScope>
+              </div>
             </div>
           </CardContent>
         </Card>
@@ -407,13 +426,10 @@ export default function SettingsPage() {
                       checked={!isHidden}
                       onCheckedChange={(checked) => {
                         const current = (draft.hidden_features as string[] | null) || [];
-                        if (!checked) {
-                          // Hide: add to hidden_features
-                          update("hidden_features", [...current.filter(x => x !== feature.id), feature.id]);
-                        } else {
-                          // Show: remove from hidden_features
-                          update("hidden_features", current.filter(x => x !== feature.id));
-                        }
+                        const next = !checked
+                          ? [...current.filter(x => x !== feature.id), feature.id]
+                          : current.filter(x => x !== feature.id);
+                        void saveInstant("hidden_features", next);
                       }}
                     />
                   </div>
@@ -424,9 +440,7 @@ export default function SettingsPage() {
         </Card>
         </section>
 
-
-        <section id="settings-ai" className="scroll-mt-24 space-y-6">
-          <Heading as="h2" className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{t("AI", "AI")}</Heading>
+          <section id="settings-ai" className="scroll-mt-6 space-y-6">
         {/* Hosted AI status */}
         <Card>
           <CardHeader><CardTitle className="text-base">{t("托管 AI", "Hosted AI")}</CardTitle></CardHeader>
@@ -628,22 +642,38 @@ export default function SettingsPage() {
               </div>
             </div>
 
-            <div className="pt-2 border-t border-border flex items-center justify-between">
-              <div>
-                <Label htmlFor="settings-ai-mode">{t("AI 操作模式", "AI Operation Mode")}</Label>
-                <Paragraph className="text-xs text-muted-foreground">{t("确认模式：预览后执行 / 直接模式：自动执行+撤销", "Confirm: preview then execute / Direct: auto-execute + undo")}</Paragraph>
-              </div>
-              <Switch aria-label={t("AI 操作模式", "AI Operation Mode")} id="settings-ai-mode" checked={draft.ai_mode === "direct"} onCheckedChange={(v) => update("ai_mode", v ? "direct" : "confirm")} />
+            <div className="pt-3 border-t border-border space-y-2.5">
+              <Label id="settings-ai-mode-label">{t("AI 操作模式", "AI Operation Mode")}</Label>
+              <RadioGroup
+                aria-labelledby="settings-ai-mode-label"
+                value={draft.ai_mode === "direct" ? "direct" : "confirm"}
+                onValueChange={(v) => void saveInstant("ai_mode", v)}
+                className="space-y-2"
+              >
+                <label htmlFor="settings-ai-mode-confirm" className="flex min-h-11 cursor-pointer items-start gap-3 rounded-lg border border-border/60 bg-card p-3">
+                  <RadioGroupItem id="settings-ai-mode-confirm" value="confirm" className="mt-0.5" />
+                  <div className="space-y-0.5">
+                    <div className="text-sm font-medium text-foreground">{t("确认模式", "Confirm mode")}</div>
+                    <Paragraph className="text-xs text-muted-foreground">{t("先预览 AI 拟执行的操作，确认后再写入数据。", "Preview actions first and apply them after confirmation.")}</Paragraph>
+                  </div>
+                </label>
+                <label htmlFor="settings-ai-mode-direct" className="flex min-h-11 cursor-pointer items-start gap-3 rounded-lg border border-border/60 bg-card p-3">
+                  <RadioGroupItem id="settings-ai-mode-direct" value="direct" className="mt-0.5" />
+                  <div className="space-y-0.5">
+                    <div className="text-sm font-medium text-foreground">{t("直接模式", "Direct mode")}</div>
+                    <Paragraph className="text-xs text-muted-foreground">{t("自动执行操作，并保留一键撤销入口。", "Execute actions automatically with one-click undo.")}</Paragraph>
+                  </div>
+                </label>
+              </RadioGroup>
             </div>
           </CardContent>
         </Card>
 
         </section>
 
-        <AgentConnections />
+          <AgentConnections />
 
-        <section id="settings-schedule" className="scroll-mt-24 space-y-6">
-          <Heading as="h2" className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{t("日程", "Schedule")}</Heading>
+          <section id="settings-schedule" className="scroll-mt-6 space-y-6">
         {/* Calendar Sync (Apple Calendar subscription) */}
         {!isDemo && (
           <Card>
@@ -726,15 +756,14 @@ export default function SettingsPage() {
                 <Label htmlFor="settings-show-goals-ball">{t("在日程中显示目标悬浮球", "Show goals ball in schedule")}</Label>
                 <Paragraph className="text-xs text-muted-foreground">{t("开启后在日程页面右下角显示当前目标", "Shows current goals in bottom-right of schedule page")}</Paragraph>
               </div>
-              <Switch aria-label={t("在日程中显示目标悬浮球", "Show goals ball in schedule")} id="settings-show-goals-ball" checked={draft.show_goals_in_schedule !== false} onCheckedChange={(v) => update("show_goals_in_schedule", v)} />
+              <Switch aria-label={t("在日程中显示目标悬浮球", "Show goals ball in schedule")} id="settings-show-goals-ball" checked={draft.show_goals_in_schedule !== false} onCheckedChange={(v) => void saveInstant("show_goals_in_schedule", v)} />
             </div>
           </CardContent>
         </Card>
 
         </section>
 
-        <section id="settings-personal" className="scroll-mt-24 space-y-6">
-          <Heading as="h2" className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{t("个性", "Personal")}</Heading>
+          <section id="settings-personal" className="scroll-mt-6 space-y-6">
         {/* Fortune profile — collapsed by default */}
         <Collapsible defaultOpen={false}>
           <Card>
@@ -883,8 +912,7 @@ export default function SettingsPage() {
 
         </section>
 
-        <section id="settings-health" className="scroll-mt-24 space-y-6">
-          <Heading as="h2" className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{t("健康·财务", "Health · Finance")}</Heading>
+          <section id="settings-health" className="scroll-mt-6 space-y-6">
         {/* Calories */}
         <Card>
           <CardHeader><CardTitle className="text-base">{t("热量设置", "Calorie Settings")}</CardTitle></CardHeader>
@@ -916,8 +944,7 @@ export default function SettingsPage() {
         </Card>
         </section>
 
-        <section id="settings-data" className="scroll-mt-24 space-y-6">
-          <Heading as="h2" className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{t("数据", "Data")}</Heading>
+          <section id="settings-data" className="scroll-mt-6 space-y-6">
         {/* Data Management */}
         <Card>
           <CardHeader><CardTitle className="text-base">{t("数据管理", "Data Management")}</CardTitle></CardHeader>
@@ -935,7 +962,7 @@ export default function SettingsPage() {
           </CardContent>
         </Card>
         </section>
-      </div>
+        </div>
       </div>
     </AppLayout>
   );

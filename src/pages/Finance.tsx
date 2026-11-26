@@ -9,6 +9,7 @@ import { Bus, ChevronDown, Edit2, FileText, Gamepad2, Gem, HeartPulse, Home, Mor
 import { useLang } from "@/contexts/LanguageContext";
 import { AppLayout } from "@/components/AppLayout";
 import { ArcScope } from "@/components/arc/ArcScope";
+import SegmentedControl from "@/vendor/uiarc/registry/components/segmented-control/segmented-control";
 import { DateField } from "@/components/arc/DateField";
 import { SpendingTrend } from "@/components/charts/SpendingTrend";
 import { ShareDonut } from "@/components/arc/ShareCharts";
@@ -22,7 +23,7 @@ import { useToast } from "@/hooks/use-toast";
 import { convertExpense } from "@/lib/financeConversion";
 import ActionButton from "@/vendor/uiarc/registry/components/action-button/action-button";
 import AnimatedCounter from "@/vendor/uiarc/registry/components/animated-counter/animated-counter";
-import BottomSheet from "@/vendor/uiarc/registry/components/bottom-sheet/bottom-sheet";
+import BottomSheet from "@/components/arc/OriginSheet";
 import { Combobox } from "@/vendor/uiarc/registry/components/combobox/combobox";
 import ConfirmMorph from "@/vendor/uiarc/registry/components/confirm-morph/confirm-morph";
 import DateRangePicker, { type DateRange } from "@/vendor/uiarc/registry/components/date-range-picker/date-range-picker";
@@ -263,21 +264,23 @@ export default function FinancePage() {
             description={form.currency === "JPY" ? t("日元按整数记录", "JPY is entered in whole units") : undefined}
           />
           <div>
-            <label htmlFor="fin-currency" className="mb-1 block text-sm font-medium">{t("货币", "Currency")}</label>
-            <select
-              id="fin-currency"
-              className="ledger-field"
-              value={form.currency}
-              onChange={event => setForm(current => ({
-                ...current,
-                currency: event.target.value,
-                amount: event.target.value === "JPY" && current.amount ? String(Math.round(Number(current.amount))) : current.amount,
-              }))}
-            >
-              <option value="CNY">CNY ¥</option>
-              <option value="JPY">JPY ¥</option>
-              <option value="USD">USD $</option>
-            </select>
+            <span className="mb-1 block text-sm font-medium">{t("货币", "Currency")}</span>
+            <ArcScope>
+              <SegmentedControl
+                label={t("货币", "Currency")}
+                value={form.currency}
+                onValueChange={(currency) => setForm(current => ({
+                  ...current,
+                  currency,
+                  amount: currency === "JPY" && current.amount ? String(Math.round(Number(current.amount))) : current.amount,
+                }))}
+                options={[
+                  { value: "CNY", label: "CNY ¥" },
+                  { value: "JPY", label: "JPY ¥" },
+                  { value: "USD", label: "USD $" },
+                ]}
+              />
+            </ArcScope>
           </div>
         </div>
         {form.currency === "USD" && editingItem?.currency !== "USD" && (
@@ -422,7 +425,7 @@ export default function FinancePage() {
                         </span>
                         <span className="flex items-center gap-2 text-sm">
                           <span className="text-primary">¥{weekTotal.toFixed(2)}</span>
-                          <ChevronDown className="h-4 w-4 text-muted-foreground" />
+                          <ChevronDown className="h-4 w-4 text-muted-foreground continuity-chevron" />
                         </span>
                       </CardContent>
                     </Card>
@@ -431,7 +434,7 @@ export default function FinancePage() {
                     {group.items.map(record => {
                       const CategoryIcon = CATEGORY_ICON_MAP[record.category];
                       return (
-                        <Card key={record.id}>
+                        <Card key={record.id} data-continuity-origin>
                           <CardContent className="flex items-center justify-between gap-2 p-2 px-3">
                             <div className="flex min-w-0 items-center gap-2">
                               {CategoryIcon && <CategoryIcon className="h-4 w-4 shrink-0 text-muted-foreground" />}

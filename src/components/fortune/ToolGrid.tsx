@@ -1,5 +1,7 @@
 import { Heading, Paragraph } from "@/components/ui/typography";
+import { useRef } from "react";
 import { useNavigate } from "react-router-dom";
+import { captureSharedElement, useSharedElement } from "@/lib/continuity";
 import {
   Sparkles,
   Stars,
@@ -80,34 +82,53 @@ const TOOLS = [
   },
 ];
 
+function ToolCard({
+  item,
+  lang,
+  onOpen,
+}: {
+  item: (typeof TOOLS)[number];
+  lang: "zh" | "en";
+  onOpen: (to: string, titleEl: HTMLElement | null) => void;
+}) {
+  const Icon = item.icon;
+  const titleRef = useRef<HTMLParagraphElement>(null);
+  useSharedElement(`fortune-card-title:${item.to}`, titleRef, { kind: "fullscreen", uniformScale: true });
+
+  return (
+    <button
+      type="button"
+      onClick={() => onOpen(item.to, titleRef.current)}
+      className="card-premium group flex w-full items-start gap-3 p-4 text-left"
+    >
+      <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg ${item.bg}`}>
+        <Icon className={`h-4 w-4 ${item.color}`} />
+      </div>
+      <div className="min-w-0 flex-1">
+        <Paragraph ref={titleRef} className="text-[14px] font-semibold text-foreground inline-block">
+          {lang === "zh" ? item.zh : item.en}
+        </Paragraph>
+        <Paragraph className="mt-0.5 text-[12px] text-muted-foreground">
+          {lang === "zh" ? item.descZh : item.descEn}
+        </Paragraph>
+      </div>
+      <ChevronRight className="mt-1 h-4 w-4 shrink-0 text-border transition-colors group-hover:text-muted-foreground" />
+    </button>
+  );
+}
+
 export function ToolGrid({ lang }: { lang: "zh" | "en" }) {
   const navigate = useNavigate();
+  const historyBtnRef = useRef<HTMLButtonElement>(null);
+  useSharedElement("fortune-card-title:/fortune/history", historyBtnRef, { kind: "fullscreen", uniformScale: true });
   const west = TOOLS.filter((t) => t.group === "west");
   const east = TOOLS.filter((t) => t.group === "east");
 
-  const renderCard = (item: (typeof TOOLS)[number]) => {
-    const Icon = item.icon;
-    return (
-      <button
-        key={item.to}
-        type="button"
-        onClick={() => navigate(item.to)}
-        className="card-premium group flex w-full items-start gap-3 p-4 text-left"
-      >
-        <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg ${item.bg}`}>
-          <Icon className={`h-4 w-4 ${item.color}`} />
-        </div>
-        <div className="min-w-0 flex-1">
-          <Paragraph className="text-[14px] font-semibold text-foreground">
-            {lang === "zh" ? item.zh : item.en}
-          </Paragraph>
-          <Paragraph className="mt-0.5 text-[12px] text-muted-foreground">
-            {lang === "zh" ? item.descZh : item.descEn}
-          </Paragraph>
-        </div>
-        <ChevronRight className="mt-1 h-4 w-4 shrink-0 text-border transition-colors group-hover:text-muted-foreground" />
-      </button>
-    );
+  const openTool = (to: string, titleEl: HTMLElement | null) => {
+    if (titleEl) captureSharedElement(`fortune-detail-title:${to}`, titleEl);
+    const homeHeading = typeof document !== "undefined" ? document.querySelector("[data-fortune-home-heading]") : null;
+    if (homeHeading) captureSharedElement("fortune-back-label", homeHeading);
+    navigate(to);
   };
 
   return (
@@ -126,7 +147,11 @@ export function ToolGrid({ lang }: { lang: "zh" | "en" }) {
             </Paragraph>
           </div>
         </div>
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">{west.map(renderCard)}</div>
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+          {west.map((item) => (
+            <ToolCard key={item.to} item={item} lang={lang} onOpen={openTool} />
+          ))}
+        </div>
       </section>
 
       <section>
@@ -143,8 +168,9 @@ export function ToolGrid({ lang }: { lang: "zh" | "en" }) {
             </Paragraph>
           </div>
           <button
+            ref={historyBtnRef}
             type="button"
-            onClick={() => navigate("/fortune/history")}
+            onClick={() => openTool("/fortune/history", historyBtnRef.current)}
             className="inline-flex items-center gap-1 text-[12px] text-muted-foreground transition-colors hover:text-foreground"
           >
             <History className="h-3.5 w-3.5" />
@@ -152,7 +178,9 @@ export function ToolGrid({ lang }: { lang: "zh" | "en" }) {
           </button>
         </div>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-          {east.map(renderCard)}
+          {east.map((item) => (
+            <ToolCard key={item.to} item={item} lang={lang} onOpen={openTool} />
+          ))}
         </div>
       </section>
     </div>

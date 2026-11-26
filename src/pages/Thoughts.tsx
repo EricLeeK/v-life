@@ -2,9 +2,19 @@ import { markdownTypography } from "@/components/ui/typography";
 import { moduleFigure } from "@/components/concepts/catalog";
 import { EmptyState } from "@/components/ui/empty-state";
 import { CollectionFeedback } from "@/components/concepts/CollectionFeedback";
-import { useState, useMemo, useEffect, useRef } from "react";
+import { useState, useMemo, useEffect, useRef, useId, useCallback } from "react";
+import { LayoutGroup, motion, useReducedMotion } from "motion/react";
 import { AppLayout } from "@/components/AppLayout";
 import { Card, CardContent } from "@/components/ui/card";
+import { FlipStage } from "@/components/ui/flip-stage";
+import { motionTokens } from "@/lib/motion-tokens";
+import {
+  borderRadiusOf,
+  captureSharedElement,
+  recordOriginElement,
+  rectOf,
+  type OriginSnapshot,
+} from "@/lib/continuity";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -73,6 +83,10 @@ export default function ThoughtsPage() {
   const [editingItem, setEditingItem] = useState<ThoughtRecord | null>(null);
   const [form, setForm] = useState({ title: "", content: "", tags: [] as string[], icon: "", newTag: "" });
   const [zenOpen, setZenOpen] = useState(false);
+  const [zenOrigin, setZenOrigin] = useState<OriginSnapshot | null>(null);
+  const zenSourceCardIdRef = useRef<string | null>(null);
+  const reduced = useReducedMotion();
+  const tagGroupId = useId();
   const [zenDraft, setZenDraft] = useState<ThoughtZenDraft>({ title: "", content: "" });
   const zenDraftRef = useRef(zenDraft);
   zenDraftRef.current = zenDraft;
@@ -92,9 +106,32 @@ export default function ThoughtsPage() {
   const deleteMutation = thoughtHooks.useDelete();
 
   useEffect(() => {
-    if (wasZenOpen.current && !zenOpen) zenTriggerRef.current?.focus();
+    if (wasZenOpen.current && !zenOpen) {
+      const cardId = zenSourceCardIdRef.current;
+      const cardBtn = cardId && typeof document !== "undefined"
+        ? document.querySelector<HTMLButtonElement>(`[data-thought-card-id="${CSS.escape(cardId)}"] [data-thought-zen-btn]`)
+        : null;
+      (cardBtn ?? zenTriggerRef.current)?.focus();
+      zenSourceCardIdRef.current = null;
+    }
     wasZenOpen.current = zenOpen;
   }, [zenOpen]);
+
+  const resolveZenReturnTarget = useCallback(() => {
+    const cardId = zenSourceCardIdRef.current;
+    if (cardId && typeof document !== "undefined") {
+      const cardEl = document.querySelector<HTMLElement>(`[data-thought-card-id="${CSS.escape(cardId)}"]`);
+      const cardRect = rectOf(cardEl);
+      if (cardEl && cardRect) {
+        return { rect: cardRect, borderRadius: borderRadiusOf(cardEl, cardRect) };
+      }
+    }
+    const triggerRect = rectOf(zenTriggerRef.current);
+    return {
+      rect: triggerRect ?? zenOrigin?.resolveLiveRect() ?? null,
+      borderRadius: zenTriggerRef.current ? borderRadiusOf(zenTriggerRef.current, triggerRect) : 8,
+    };
+  }, [zenOrigin]);
 
   const customThoughtTags = settings?.custom_thought_tags as string[] | null | undefined;
   const customTags = useMemo(() => customThoughtTags || [], [customThoughtTags]);
@@ -165,7 +202,10 @@ export default function ThoughtsPage() {
     }
   };
 
-  const openZenEdit = async (thought: ThoughtRecord) => {
+  const openZenEdit = async (thought: ThoughtRecord, triggerEl?: HTMLElement | null) => {
+    const cardEl = triggerEl?.closest<HTMLElement>("[data-thought-card-id]") ?? triggerEl ?? null;
+    const cardTitleEl = cardEl?.querySelector<HTMLElement>("[data-thought-card-title]") ?? null;
+    const snap = recordOriginElement(cardEl);
     const currentDraft = { ...zenDraftRef.current };
     if (!zenSaved && (currentDraft.content.trim() || currentDraft.title.trim())) {
       if (!currentDraft.content.trim()) {
@@ -183,6 +223,9 @@ export default function ThoughtsPage() {
         return;
       }
     }
+    if (cardTitleEl) captureSharedElement("thought-zen-title", cardTitleEl);
+    zenSourceCardIdRef.current = thought.id;
+    setZenOrigin(snap);
     setZenThoughtId(thought.id);
     setZenDraft({ title: thought.title || "", content: thought.content || "" });
     setZenSaved(true);
@@ -214,17 +257,64 @@ export default function ThoughtsPage() {
     <AppLayout title={t("随想", "Thoughts")} description={t("把一闪而过的念头，留在这里。", "A place for passing thoughts.")} concept={thoughts.length > 0 ? moduleFigure.thoughts : undefined}>
       <div className="space-y-4" inert={zenOpen} aria-hidden={zenOpen || undefined}>
         <div className="flex flex-wrap items-center gap-2">
-          <Button variant={!selectedTag ? "default" : "secondary"} size="sm" onClick={() => setSelectedTag(null)}>{t("全部", "All")}</Button>
-          {allTags.map(({ tag }) => {
-            const TagIcon = TAG_ICON_MAP[tag] || Tag;
-            return (
-              <Button key={tag} variant={selectedTag === tag ? "default" : "secondary"} size="sm" onClick={() => setSelectedTag(tag)}>
-                <TagIcon className="h-4 w-4 mr-1" />{lang === "zh" ? tag : (TAG_LABELS[tag] || tag)}
+          <LayoutGroup id={tagGroupId}>
+            <div className="relative isolate flex flex-wrap items-center gap-1.5">
+              <Button
+                variant="ghost"
+                size="sm"
+                aria-pressed={!selectedTag}
+                className={`relative isolate ${!selectedTag ? "text-[hsl(var(--action-foreground))] hover:text-[hsl(var(--action-foreground))] hover:bg-transparent" : "bg-secondary text-secondary-foreground hover:bg-secondary/80"}`}
+                onClick={() => setSelectedTag(null)}
+              >
+                {!selectedTag && (
+                  <motion.span
+                    aria-hidden="true"
+                    layoutId="thought-tag-pill"
+                    className="pointer-events-none absolute inset-0 z-0 rounded-[inherit] bg-[hsl(var(--action))]"
+                    transition={reduced ? { duration: 0 } : motionTokens.spring.responsive}
+                  />
+                )}
+                <span className="relative z-10">{t("全部", "All")}</span>
               </Button>
-            );
-          })}
+              {allTags.map(({ tag }) => {
+                const TagIcon = TAG_ICON_MAP[tag] || Tag;
+                const active = selectedTag === tag;
+                return (
+                  <Button
+                    key={tag}
+                    variant="ghost"
+                    size="sm"
+                    aria-pressed={active}
+                    className={`relative isolate ${active ? "text-[hsl(var(--action-foreground))] hover:text-[hsl(var(--action-foreground))] hover:bg-transparent" : "bg-secondary text-secondary-foreground hover:bg-secondary/80"}`}
+                    onClick={() => setSelectedTag(tag)}
+                  >
+                    {active && (
+                      <motion.span
+                        aria-hidden="true"
+                        layoutId="thought-tag-pill"
+                        className="pointer-events-none absolute inset-0 z-0 rounded-[inherit] bg-[hsl(var(--action))]"
+                        transition={reduced ? { duration: 0 } : motionTokens.spring.responsive}
+                      />
+                    )}
+                    <span className="relative z-10 inline-flex items-center">
+                      <TagIcon className="h-4 w-4 mr-1" />{lang === "zh" ? tag : (TAG_LABELS[tag] || tag)}
+                    </span>
+                  </Button>
+                );
+              })}
+            </div>
+          </LayoutGroup>
           <div className="flex-1" />
-          <Button ref={zenTriggerRef} variant="outline" size="sm" onClick={() => setZenOpen(true)}>
+          <Button
+            ref={zenTriggerRef}
+            variant="outline"
+            size="sm"
+            onClick={(event) => {
+              zenSourceCardIdRef.current = null;
+              setZenOrigin(recordOriginElement(event.currentTarget));
+              setZenOpen(true);
+            }}
+          >
             <PenLine className="h-4 w-4 mr-1" />{t("专注写作", "Focus writing")}
           </Button>
           <Dialog open={dialogOpen} onOpenChange={(o) => { setDialogOpen(o); if (!o) { setEditingItem(null); setForm({ title: "", content: "", tags: [], icon: "", newTag: "" }); } }}>
@@ -322,19 +412,27 @@ export default function ThoughtsPage() {
             />
           </CollectionFeedback>
         ) : (
-          /* Masonry layout using CSS columns */
+          /* Masonry layout using CSS columns with FLIP spatial continuity */
+          <FlipStage flipKey={`${selectedTag ?? "all"}:${filtered.map((item) => item.id).join(",")}`} gridFlow>
           <div className="thought-masonry" role="list" aria-label={t("随想卡片", "Thought cards")}>
             {filtered.map((thought, i) => (
-              <Card key={thought.id} role="listitem" style={{ "--i": i } as React.CSSProperties & { "--i": number }} className="thought-card enter-up hover:border-primary/20 transition-colors overflow-hidden">
+              <Card
+                key={thought.id}
+                data-flip-id={thought.id}
+                data-thought-card-id={thought.id}
+                role="listitem"
+                style={{ "--i": i } as React.CSSProperties & { "--i": number }}
+                className="thought-card enter-up hover:border-primary/20 transition-colors overflow-hidden"
+              >
                 <CardContent className="p-4">
                   <div className="flex items-start justify-between mb-2">
                     <div className="flex items-center gap-2 min-w-0">
                       {thought.icon && <ThoughtIcon name={thought.icon} className="h-4 w-4 shrink-0 text-muted-foreground" />}
-                      <span className="font-medium text-sm truncate">{thought.title || thought.content.split("\n")[0].slice(0, 30)}</span>
+                      <span data-thought-card-title className="font-medium text-sm truncate">{thought.title || thought.content.split("\n")[0].slice(0, 30)}</span>
                     </div>
                     <div className="flex gap-1 shrink-0">
-                      <Button variant="ghost" size="icon" aria-label={t("编辑随想", "Edit thought")} className="h-7 w-7" onClick={() => openEdit(thought)}><Edit2 className="h-3 w-3" /></Button>
-                      <Button variant="ghost" size="icon" aria-label={t("专注编辑随想", "Focus edit thought")} className="h-7 w-7" onClick={() => { void openZenEdit(thought); }}><Focus className="h-3 w-3" /></Button>
+                      <Button variant="ghost" size="icon" aria-label={t("编辑随想", "Edit thought")} className="h-7 w-7" onClick={(e) => { recordOriginElement(e.currentTarget.closest("[data-thought-card-id]") ?? e.currentTarget); openEdit(thought); }}><Edit2 className="h-3 w-3" /></Button>
+                      <Button data-thought-zen-btn variant="ghost" size="icon" aria-label={t("专注编辑随想", "Focus edit thought")} className="h-7 w-7" onClick={(e) => { void openZenEdit(thought, e.currentTarget); }}><Focus className="h-3 w-3" /></Button>
                       <Button variant="ghost" size="icon" aria-label={t("删除随想", "Delete thought")} className="h-7 w-7 text-destructive" onClick={() => deleteMutation.mutate(thought.id)}><Trash2 className="h-3 w-3" /></Button>
                     </div>
                   </div>
@@ -352,12 +450,15 @@ export default function ThoughtsPage() {
               </Card>
             ))}
           </div>
+          </FlipStage>
         )}
       </div>
       {zenOpen && (
         <ThoughtZen
           draft={zenDraft}
           saved={zenSaved}
+          origin={zenOrigin}
+          resolveReturnTarget={resolveZenReturnTarget}
           onDraftChange={updateZenDraft}
           onSave={saveZenThought}
           onStartNew={startNewZenThought}

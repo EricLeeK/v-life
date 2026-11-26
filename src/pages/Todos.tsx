@@ -2,7 +2,13 @@ import { ProjectIcon } from "@/components/projects/ProjectIcon";
 import { projectCoverAccent } from "@/components/projects/board-model";
 import "@/components/projects/project-board.css";
 import { CategoryInput } from "@/components/TaskCategoryInput";
-import { taskCategories, taskCategory } from "@/lib/taskCategories";
+import {
+  TASK_CATEGORY_COLOR_PRESETS,
+  getCategoryFolderColor,
+  taskCategories,
+  taskCategory,
+  useTaskCategoryColors,
+} from "@/lib/taskCategories";
 import { Paragraph } from "@/components/ui/typography";
 import { moduleFigure } from "@/components/concepts/catalog";
 import { CollectionFeedback } from "@/components/concepts/CollectionFeedback";
@@ -13,7 +19,7 @@ import { AppLayout } from "@/components/AppLayout";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import BottomSheet from "@/vendor/uiarc/registry/components/bottom-sheet/bottom-sheet";
+import BottomSheet from "@/components/arc/OriginSheet";
 import { Badge } from "@/components/ui/badge";
 import {
   AlertDialog,
@@ -35,6 +41,13 @@ import {
   DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu";
 import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
   Plus,
   Trash2,
   Archive,
@@ -48,6 +61,9 @@ import {
   ArchiveRestore,
   Folder,
   Repeat,
+  Sliders,
+  RotateCcw,
+  Sparkles,
 } from "lucide-react";
 import { SortableList, SortableHandle } from "@/components/sortable/SortableList";
 import { CalendarClock, CalendarPlus } from "lucide-react";
@@ -59,6 +75,7 @@ import { isPersistentKind } from "@/lib/habits";
 import { useToast } from "@/hooks/use-toast";
 import { useLang } from "@/contexts/LanguageContext";
 import { ArcScope } from "@/components/arc/ArcScope";
+import SegmentedControl from "@/vendor/uiarc/registry/components/segmented-control/segmented-control";
 import ConfirmMorph, { type ConfirmMorphState } from "@/vendor/uiarc/registry/components/confirm-morph/confirm-morph";
 import FilterToolbar, { type FilterChip, type FilterField, type FilterOption } from "@/vendor/uiarc/registry/components/filter-toolbar/filter-toolbar";
 import InlineEdit from "@/vendor/uiarc/registry/components/inline-edit/inline-edit";
@@ -106,7 +123,10 @@ export default function TodosPage() {
   const { t } = useLang();
   const { user } = useAuth();
   const { isDemo } = useDemoMode();
-  const categoryOrderKey = `vlife-todo-category-order:${isDemo ? "demo" : user?.id ?? "anonymous"}`;
+  const categoryScope = isDemo ? "demo" : user?.id ?? "anonymous";
+  const categoryOrderKey = `vlife-todo-category-order:${categoryScope}`;
+  const { colors: categoryColors, setCategoryColor, resetCategoryColors, randomizeCategoryColors } = useTaskCategoryColors(categoryScope);
+  const [categorySettingsOpen, setCategorySettingsOpen] = useState(false);
   const [categoryOrder, setCategoryOrder] = useState<string[]>(() => {
     try {
       const saved: unknown = JSON.parse(localStorage.getItem(categoryOrderKey) ?? "[]");
@@ -523,18 +543,19 @@ export default function TodosPage() {
     return (
       <div key={item.id} style={{ ['--i' as any]: index }} className="enter-up space-y-2 mb-2.5">
         <div
+          data-continuity-origin
           className={`bg-card rounded-lg border border-border transition-all duration-200 p-3.5 hover:border-[var(--line-strong)] ${
             item.is_completed ? "opacity-60 bg-muted/40" : ""
           }`}
         >
-          <div className="flex items-start gap-3">
+          <div className="grid grid-cols-[auto_auto_minmax(0,1fr)] items-center gap-x-3">
             {/* Left toggle button: Chevron for tasks with subtasks, Solid Dot for tasks without subtasks */}
             <button
               type="button"
               onClick={(e) => handleTaskToggleClick(e, item.id)}
               aria-expanded={isExpanded}
               aria-label={isExpanded ? t("收起任务详情", "Collapse task") : t("展开任务详情", "Expand task")}
-              className="mt-0.5 rounded-md text-muted-foreground hover:text-muted-foreground transition-colors shrink-0 cursor-pointer flex items-center justify-center w-5 h-5"
+              className="rounded-md text-muted-foreground hover:text-muted-foreground transition-colors cursor-pointer flex items-center justify-center w-5 h-5"
             >
               {totalSubtasksCount > 0 ? (
                 isExpanded ? (
@@ -553,7 +574,7 @@ export default function TodosPage() {
 
             {/* Checkbox — not for habits or routines */}
             {isPersistentKind(item.kind) ? (
-              <span className="mt-0.5 h-5 w-5 rounded-full border-2 border-border bg-muted/40 flex items-center justify-center shrink-0" aria-hidden="true">
+              <span className="h-5 w-5 rounded-full border-2 border-border bg-muted/40 flex items-center justify-center" aria-hidden="true">
                 <Repeat className="h-3 w-3 text-cat-orange" />
               </span>
             ) : (
@@ -562,7 +583,7 @@ export default function TodosPage() {
               onClick={() => toggleComplete(item)}
               aria-label={item.is_completed ? t("标记为未完成", "Mark incomplete") : t("标记为已完成", "Mark complete")}
               aria-pressed={!!item.is_completed}
-              className={`mt-0.5 h-5 w-5 rounded-full border-2 transition-all flex items-center justify-center shrink-0 ${
+              className={`h-5 w-5 rounded-full border-2 transition-all flex items-center justify-center ${
                 item.is_completed
                   ? "bg-cat-blue border-cat-blue text-white"
                   : "border-border hover:border-cat-blue bg-card"
@@ -572,134 +593,132 @@ export default function TodosPage() {
             </button>
             )}
 
-            {/* Main Content */}
-            <div className="flex-1 min-w-0">
-              <div className="flex items-center justify-between gap-2">
-                <button
-                  type="button"
-                  className={`min-w-0 max-w-full truncate text-left text-sm font-medium text-foreground leading-snug cursor-pointer bg-transparent border-0 p-0 ${
-                    item.is_completed ? "line-through text-muted-foreground" : ""
-                  }`}
-                  onClick={(e) => handleTaskToggleClick(e, item.id)}
-                >
-                  {item.title}
-                </button>
+            <div className="flex items-center justify-between gap-2">
+              <button
+                type="button"
+                data-continuity-title
+                className={`min-w-0 max-w-full truncate text-left text-sm font-medium text-foreground leading-snug cursor-pointer bg-transparent border-0 p-0 ${
+                  item.is_completed ? "line-through text-muted-foreground" : ""
+                }`}
+                onClick={(e) => handleTaskToggleClick(e, item.id)}
+              >
+                {item.title}
+              </button>
 
-                {/* Right side status & controls (ALWAYS includes Priority Badge at top right) */}
-                <div className="flex items-center gap-2 shrink-0 ml-auto">
-                  {/* Collapsed view mini subtask progress indicator (ONLY if subtasks exist, FIXED width for single & double digits e.g. 4/4 vs 15/99) */}
-                  {!isExpanded && totalSubtasksCount > 0 && (
-                    <div className="flex items-center justify-between w-[86px] shrink-0 mr-1 bg-muted px-2 py-0.5 rounded-md border border-border">
-                      <div className="h-1.5 w-9 bg-background rounded-full overflow-hidden shrink-0 hidden sm:block">
-                        <div
-                          className="h-full bg-cat-yellow rounded-full transition-all duration-300"
-                          style={{ width: `${progressPercent}%` }}
-                        />
-                      </div>
-                      <span className="text-[11px] font-medium text-muted-foreground font-mono tabular-nums w-[36px] text-right shrink-0">
-                        {completedSubtasksCount}/{totalSubtasksCount}
-                      </span>
+              {/* Right side status & controls (ALWAYS includes Priority Badge at top right) */}
+              <div className="flex items-center gap-2 shrink-0 ml-auto">
+                {/* Collapsed view mini subtask progress indicator (ONLY if subtasks exist, FIXED width for single & double digits e.g. 4/4 vs 15/99) */}
+                {!isExpanded && totalSubtasksCount > 0 && (
+                  <div className="flex items-center justify-between w-[86px] shrink-0 mr-1 bg-muted px-2 py-0.5 rounded-md border border-border">
+                    <div className="h-1.5 w-9 bg-background rounded-full overflow-hidden shrink-0 hidden sm:block">
+                      <div
+                        className="h-full bg-cat-yellow rounded-full transition-all duration-300"
+                        style={{ width: `${progressPercent}%` }}
+                      />
                     </div>
-                  )}
+                    <span className="text-[11px] font-medium text-muted-foreground font-mono tabular-nums w-[36px] text-right shrink-0">
+                      {completedSubtasksCount}/{totalSubtasksCount}
+                    </span>
+                  </div>
+                )}
 
-                  {item.kind === "routine" && (
-                    <Badge variant="outline" className="text-xs px-2 py-0.5 rounded-full shrink-0 text-muted-foreground border-border">
-                      {t("例行", "Routine")}
-                    </Badge>
-                  )}
-                  {item.kind === "habit" && item.is_paused && (
-                    <Badge variant="outline" className="text-xs px-2 py-0.5 rounded-full shrink-0 text-muted-foreground border-border">
-                      {t("已暂停", "Paused")}
-                    </Badge>
-                  )}
-                  {/* Priority Badge - ALWAYS at top right */}
-                  <Badge variant={impInfo.variant} className="text-xs px-2.5 py-0.5 rounded-full shrink-0">
-                    {impLabel}
+                {item.kind === "routine" && (
+                  <Badge variant="outline" className="text-xs px-2 py-0.5 rounded-full shrink-0 text-muted-foreground border-border">
+                    {t("例行", "Routine")}
                   </Badge>
+                )}
+                {item.kind === "habit" && item.is_paused && (
+                  <Badge variant="outline" className="text-xs px-2 py-0.5 rounded-full shrink-0 text-muted-foreground border-border">
+                    {t("已暂停", "Paused")}
+                  </Badge>
+                )}
+                {/* Priority Badge - ALWAYS at top right */}
+                <Badge variant={impInfo.variant} className="text-xs px-2.5 py-0.5 rounded-full shrink-0">
+                  {impLabel}
+                </Badge>
 
-                  {/* Action Menu */}
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                      <button
-                        type="button"
-                        aria-label={t("任务操作菜单", "Task actions")}
-                        className="p-1 rounded-md text-muted-foreground hover:text-muted-foreground hover:bg-muted/40 transition-colors shrink-0"
-                      >
-                        <MoreHorizontal className="h-4 w-4" />
-                      </button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end" className="w-36 rounded-lg border border-border shadow-md">
-                      {isPersistentKind(item.kind) && (
-                        <DropdownMenuItem
-                          onClick={() => updateMutation.mutate({ id: item.id, is_paused: !item.is_paused })}
-                          className="text-xs cursor-pointer"
-                        >
-                          {item.is_paused ? t("恢复", "Resume") : t("暂停", "Pause")}
-                        </DropdownMenuItem>
-                      )}
-                      {!isPersistentKind(item.kind) && (
+                {/* Action Menu */}
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <button
+                      type="button"
+                      aria-label={t("任务操作菜单", "Task actions")}
+                      className="p-1 rounded-md text-muted-foreground hover:text-muted-foreground hover:bg-muted/40 transition-colors shrink-0"
+                    >
+                      <MoreHorizontal className="h-4 w-4" />
+                    </button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end" className="w-36 rounded-lg border border-border shadow-md">
+                    {isPersistentKind(item.kind) && (
                       <DropdownMenuItem
-                        onClick={() => {
-                          setAddingSubtaskFor(item.id);
-                          setExpandedTasks((prev) => ({ ...prev, [item.id]: true }));
-                        }}
+                        onClick={() => updateMutation.mutate({ id: item.id, is_paused: !item.is_paused })}
                         className="text-xs cursor-pointer"
                       >
-                        <Plus className="h-3.5 w-3.5 mr-2 text-muted-foreground" />
-                        {t("添加子任务", "Add Subtask")}
+                        {item.is_paused ? t("恢复", "Resume") : t("暂停", "Pause")}
                       </DropdownMenuItem>
+                    )}
+                    {!isPersistentKind(item.kind) && (
+                    <DropdownMenuItem
+                      onClick={() => {
+                        setAddingSubtaskFor(item.id);
+                        setExpandedTasks((prev) => ({ ...prev, [item.id]: true }));
+                      }}
+                      className="text-xs cursor-pointer"
+                    >
+                      <Plus className="h-3.5 w-3.5 mr-2 text-muted-foreground" />
+                      {t("添加子任务", "Add Subtask")}
+                    </DropdownMenuItem>
+                    )}
+                    <DropdownMenuItem onClick={() => handleOpenEdit(item)} className="text-xs cursor-pointer">
+                      <Pencil className="h-3.5 w-3.5 mr-2 text-muted-foreground" />
+                      {t("编辑任务", "Edit Task")}
+                    </DropdownMenuItem>
+                    <DropdownMenuItem
+                      onClick={() => updateMutation.mutate({ id: item.id, is_archived: !item.is_archived })}
+                      className="text-xs cursor-pointer"
+                    >
+                      {item.is_archived ? (
+                        <>
+                          <ArchiveRestore className="h-3.5 w-3.5 mr-2 text-muted-foreground" />
+                          {t("取消归档", "Unarchive")}
+                        </>
+                      ) : (
+                        <>
+                          <Archive className="h-3.5 w-3.5 mr-2 text-muted-foreground" />
+                          {t("归档任务", "Archive")}
+                        </>
                       )}
-                      <DropdownMenuItem onClick={() => handleOpenEdit(item)} className="text-xs cursor-pointer">
-                        <Pencil className="h-3.5 w-3.5 mr-2 text-muted-foreground" />
-                        {t("编辑任务", "Edit Task")}
-                      </DropdownMenuItem>
-                      <DropdownMenuItem
-                        onClick={() => updateMutation.mutate({ id: item.id, is_archived: !item.is_archived })}
-                        className="text-xs cursor-pointer"
-                      >
-                        {item.is_archived ? (
-                          <>
-                            <ArchiveRestore className="h-3.5 w-3.5 mr-2 text-muted-foreground" />
-                            {t("取消归档", "Unarchive")}
-                          </>
-                        ) : (
-                          <>
-                            <Archive className="h-3.5 w-3.5 mr-2 text-muted-foreground" />
-                            {t("归档任务", "Archive")}
-                          </>
-                        )}
-                      </DropdownMenuItem>
-                      <DropdownMenuSeparator />
-                      <DropdownMenuItem
-                        onClick={() => setPendingDelete({ id: item.id, title: item.title })}
-                        className="text-xs text-rose-600 focus:text-rose-600 cursor-pointer"
-                      >
-                        <Trash2 className="h-3.5 w-3.5 mr-2 text-rose-500" />
-                        {t("删除", "Delete")}
-                      </DropdownMenuItem>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
+                    </DropdownMenuItem>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem
+                      onClick={() => setPendingDelete({ id: item.id, title: item.title })}
+                      className="text-xs text-rose-600 focus:text-rose-600 cursor-pointer"
+                    >
+                      <Trash2 className="h-3.5 w-3.5 mr-2 text-rose-500" />
+                      {t("删除", "Delete")}
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              </div>
+            </div>
+
+            {/* Expanded task details; priority remains at the top right. */}
+            {isExpanded && (
+              <div className="col-start-3 min-w-0 mt-2 pt-1.5 flex flex-wrap items-center gap-3 text-xs text-muted-foreground border-t border-border">
+                <div className="w-full text-muted-foreground italic mt-1 bg-muted/40 p-2 rounded-md text-xs">
+                  <ArcScope className="block">
+                    <InlineEdit
+                      value={item.detail ?? ""}
+                      label={t("详细说明", "Details")}
+                      variant="body"
+                      multiline
+                      placeholder={t("添加详细说明...", "Add details...")}
+                      onSave={async (detail) => updateMutation.mutateAsync({ id: item.id, detail: detail.trim() || null })}
+                    />
+                  </ArcScope>
                 </div>
               </div>
-
-              {/* Expanded task details; priority remains at the top right. */}
-              {isExpanded && (
-                <div className="mt-2 pt-1.5 flex flex-wrap items-center gap-3 text-xs text-muted-foreground border-t border-border">
-                  <div className="w-full text-muted-foreground italic mt-1 bg-muted/40 p-2 rounded-md text-xs">
-                    <ArcScope className="block">
-                      <InlineEdit
-                        value={item.detail ?? ""}
-                        label={t("详细说明", "Details")}
-                        variant="body"
-                        multiline
-                        placeholder={t("添加详细说明...", "Add details...")}
-                        onSave={async (detail) => updateMutation.mutateAsync({ id: item.id, detail: detail.trim() || null })}
-                      />
-                    </ArcScope>
-                  </div>
-                </div>
-              )}
-            </div>
+            )}
           </div>
 
           {/* Expanded Subtasks Container */}
@@ -916,27 +935,30 @@ export default function TodosPage() {
           className="mt-1 h-9 text-sm"
         />
       </div>
-      <div className="grid grid-cols-2 gap-3">
+      <div className="space-y-1.5">
+        <Label className="text-xs font-medium text-foreground">{t("种类", "Kind")}</Label>
         <div>
-          <Label htmlFor="todo-kind" className="text-xs font-medium text-foreground">{t("种类", "Kind")}</Label>
-          <select
-            id="todo-kind"
-            value={form.kind}
-            onChange={(e) => {
-              const kind = e.target.value;
-              setForm({
-                ...form,
-                kind,
-                category: kind === "habit" ? "习惯" : form.category === "习惯" ? "" : form.category,
-              });
-            }}
-            className="native-select mt-1 block w-full rounded-md border border-border bg-card px-3 text-base text-foreground"
-          >
-            <option value="once">{t("一次性", "Once")}</option>
-            <option value="routine">{t("例行", "Routine")}</option>
-            <option value="habit">{t("习惯", "Habit")}</option>
-          </select>
+          <ArcScope>
+            <SegmentedControl
+              label={t("种类", "Kind")}
+              value={form.kind}
+              onValueChange={(kind) => {
+                setForm({
+                  ...form,
+                  kind,
+                  category: kind === "habit" ? "习惯" : form.category === "习惯" ? "" : form.category,
+                });
+              }}
+              options={[
+                { value: "once", label: t("一次性", "Once") },
+                { value: "routine", label: t("例行", "Routine") },
+                { value: "habit", label: t("习惯", "Habit") },
+              ]}
+            />
+          </ArcScope>
         </div>
+      </div>
+      <div className="grid grid-cols-2 gap-3">
         <div>
           <Label htmlFor="todo-importance" className="text-xs font-medium text-foreground">{t("重要性", "Priority")}</Label>
           <select
@@ -964,20 +986,24 @@ export default function TodosPage() {
         </div>
       </div>
       {form.kind === "habit" && (
-        <div className="grid grid-cols-2 gap-3">
-          <div>
-            <Label htmlFor="todo-habit-type" className="text-xs font-medium text-foreground">{t("形态", "Type")}</Label>
-            <select
-              id="todo-habit-type"
-              value={form.habit_type}
-              onChange={(e) => setForm({ ...form, habit_type: e.target.value })}
-              className="native-select mt-1 block w-full rounded-md border border-border bg-card px-3 text-base text-foreground"
-            >
-              <option value="checkin">{t("打卡", "Check-in")}</option>
-              <option value="count">{t("计数", "Count")}</option>
-              <option value="duration">{t("时长", "Duration")}</option>
-              <option value="avoidance">{t("克制", "Avoidance")}</option>
-            </select>
+        <div className="space-y-3">
+          <div className="space-y-1.5">
+            <Label className="text-xs font-medium text-foreground">{t("形态", "Type")}</Label>
+            <div>
+              <ArcScope>
+                <SegmentedControl
+                  label={t("形态", "Type")}
+                  value={form.habit_type}
+                  onValueChange={(habit_type) => setForm({ ...form, habit_type })}
+                  options={[
+                    { value: "checkin", label: t("打卡", "Check-in") },
+                    { value: "count", label: t("计数", "Count") },
+                    { value: "duration", label: t("时长", "Duration") },
+                    { value: "avoidance", label: t("克制", "Avoidance") },
+                  ]}
+                />
+              </ArcScope>
+            </div>
           </div>
           {(form.habit_type === "count" || form.habit_type === "duration") && (
             <div>
@@ -1002,6 +1028,7 @@ export default function TodosPage() {
         <Label htmlFor="edit-title" className="text-xs font-medium text-foreground">{t("任务标题", "Task Title")} *</Label>
         <Input
           id="edit-title"
+          data-continuity-title
           value={editForm.title}
           onChange={(e) => setEditForm({ ...editForm, title: e.target.value })}
           className="mt-1 h-9 text-sm"
@@ -1016,20 +1043,24 @@ export default function TodosPage() {
           className="mt-1 h-9 text-sm"
         />
       </div>
-      <div className="grid grid-cols-2 gap-3">
+      <div className="space-y-1.5">
+        <Label className="text-xs font-medium text-foreground">{t("种类", "Kind")}</Label>
         <div>
-          <Label htmlFor="edit-kind" className="text-xs font-medium text-foreground">{t("种类", "Kind")}</Label>
-          <select
-            id="edit-kind"
-            value={editForm.kind}
-            onChange={(e) => setEditForm({ ...editForm, kind: e.target.value })}
-            className="native-select mt-1 block w-full rounded-md border border-border bg-card px-3 text-base text-foreground"
-          >
-            <option value="once">{t("一次性", "Once")}</option>
-            <option value="routine">{t("例行", "Routine")}</option>
-            <option value="habit">{t("习惯", "Habit")}</option>
-          </select>
+          <ArcScope>
+            <SegmentedControl
+              label={t("种类", "Kind")}
+              value={editForm.kind}
+              onValueChange={(kind) => setEditForm({ ...editForm, kind })}
+              options={[
+                { value: "once", label: t("一次性", "Once") },
+                { value: "routine", label: t("例行", "Routine") },
+                { value: "habit", label: t("习惯", "Habit") },
+              ]}
+            />
+          </ArcScope>
         </div>
+      </div>
+      <div className="grid grid-cols-2 gap-3">
         <div>
           <Label htmlFor="edit-importance" className="text-xs font-medium text-foreground">{t("重要性", "Priority")}</Label>
           <select
@@ -1183,6 +1214,14 @@ export default function TodosPage() {
           {/* Right Action Buttons */}
           <div className="flex items-center gap-2 ml-auto">
             <Button
+              variant="outline"
+              onClick={() => setCategorySettingsOpen(true)}
+              className="h-9"
+            >
+              <Sliders className="h-4 w-4" />
+              <span>{t("分类设置", "Categories")}</span>
+            </Button>
+            <Button
               onClick={() => setDialogOpen(true)}
               className="h-9"
             >
@@ -1263,7 +1302,10 @@ export default function TodosPage() {
                       data-sortable-handle={isCategoryCollapsed ? "" : undefined}
                     >
                       <ChevronDown className="todo-fold-chevron h-4 w-4 shrink-0 text-muted-foreground" />
-                      <Folder className="h-4 w-4 shrink-0 text-muted-foreground" />
+                      <Folder
+                        color={getCategoryFolderColor(group, categoryColors)}
+                        className="h-4 w-4 shrink-0"
+                      />
                       <span className="shrink-0 text-sm font-medium leading-5 text-foreground">{groupLabel}</span>
                       <span className="shrink-0 font-mono text-xs tabular-nums text-muted-foreground" title={t(`已完成 ${completed} 项，共 ${rows.length} 项`, `${completed} completed out of ${rows.length}`)}>{completed}/{rows.length}</span>
                       {isCategoryCollapsed && unfinished[0] && (
@@ -1323,6 +1365,79 @@ export default function TodosPage() {
       >
         {subtaskNoteForm}
       </BottomSheet>
+
+      {/* Category folder color settings */}
+      <Dialog open={categorySettingsOpen} onOpenChange={setCategorySettingsOpen}>
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>{t("分类设置", "Category Settings")}</DialogTitle>
+            <DialogDescription>
+              {t("为每个待办分类选择文件夹颜色，即时生效。", "Choose a folder color for each to-do category.")}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-2.5 max-h-[60vh] overflow-y-auto pr-1">
+            {[...existingCategories, DEFAULT_TODO_CATEGORY].map((cat) => {
+              const currentColor = getCategoryFolderColor(cat, categoryColors);
+              const label = cat === DEFAULT_TODO_CATEGORY ? t("未分类", "Uncategorized") : cat;
+              return (
+                <div key={cat} className="flex items-center justify-between gap-3 rounded-xl border border-border bg-card px-3 py-2.5">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Folder color={currentColor} className="h-4 w-4 shrink-0" />
+                    <span className="truncate text-sm font-medium text-foreground">{label}</span>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    {TASK_CATEGORY_COLOR_PRESETS.map((preset) => {
+                      const active = currentColor.toLowerCase() === preset.hex.toLowerCase();
+                      return (
+                        <button
+                          key={preset.hex}
+                          type="button"
+                          onClick={() => setCategoryColor(cat, preset.hex)}
+                          aria-label={`${label} - ${t(preset.zh, preset.en)}`}
+                          title={t(preset.zh, preset.en)}
+                          className={`h-5 w-5 rounded-full transition-transform hover:scale-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 ${active ? "ring-2 ring-foreground ring-offset-1 scale-110" : ""}`}
+                          style={{ backgroundColor: preset.hex }}
+                        />
+                      );
+                    })}
+                    <label
+                      className="relative inline-flex h-5 w-5 cursor-pointer items-center justify-center rounded-full border border-border bg-muted text-[10px] text-muted-foreground hover:text-foreground"
+                      title={t("自定义颜色", "Custom color")}
+                    >
+                      +
+                      <input
+                        type="color"
+                        value={currentColor}
+                        onChange={(e) => setCategoryColor(cat, e.target.value)}
+                        aria-label={`${label} - ${t("自定义颜色", "Custom color")}`}
+                        className="sr-only"
+                      />
+                    </label>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+          <div className="flex items-center justify-between gap-2 pt-2">
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={() => randomizeCategoryColors([...existingCategories, DEFAULT_TODO_CATEGORY])}
+              className="text-xs"
+            >
+              <Sparkles className="h-3.5 w-3.5 mr-1" />
+              {t("一键随机配色", "Randomize colors")}
+            </Button>
+            {Object.keys(categoryColors).length > 0 && (
+              <Button variant="ghost" size="sm" onClick={resetCategoryColors} className="text-xs text-muted-foreground">
+                <RotateCcw className="h-3.5 w-3.5 mr-1" />
+                {t("重置默认颜色", "Reset default colors")}
+              </Button>
+            )}
+          </div>
+        </DialogContent>
+      </Dialog>
 
       {/* Destructive confirmation for task / subtask deletes */}
       <AlertDialog open={!!pendingDelete} onOpenChange={(open) => { if (!open) setPendingDelete(null); }}>

@@ -1,5 +1,6 @@
 import { moduleFigure } from "@/components/concepts/catalog";
 import { EmptyState } from "@/components/ui/empty-state";
+import { FlipStage } from "@/components/ui/flip-stage";
 import { CollectionFeedback } from "@/components/concepts/CollectionFeedback";
 import { useRef, useState } from "react";
 import { AppLayout } from "@/components/AppLayout";
@@ -100,10 +101,10 @@ export default function BelongingsPage() {
   };
 
   return (
-    <AppLayout concept={tab === "daily" && dailyItems.length > 0 ? moduleFigure.daily : tab === "durable" && durableItems.length > 0 ? moduleFigure.durable : undefined} title={t("用品管理", "Belongings")} description={t("消耗品、耐用品和订阅，花在哪里都看得见。", "Consumables, durables and subscriptions in one place.")}>
+    <AppLayout concept={tab === "daily" ? moduleFigure.daily : tab === "durable" ? moduleFigure.durable : moduleFigure.subscriptions} title={t("用品管理", "Belongings")} description={t("消耗品、耐用品和订阅，花在哪里都看得见。", "Consumables, durables and subscriptions in one place.")}>
       <div className="space-y-4">
         <Tabs value={tab} onValueChange={(value) => { if (isSaving) return; setTab(value); setDailyDialog(false); setDurableDialog(false); resetEditor(); }}>
-          <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-4 min-h-[3.25rem]">
             <TabsList className={`h-auto w-full max-w-full grid grid-cols-3 gap-1 ${lang === "zh" ? "sm:w-[21rem]" : "sm:w-[30rem]"}`}>
               <TabsTrigger value="daily" className="h-11 w-full min-w-0 px-1 text-[11px] sm:text-sm">{t("日用消耗品", "Daily Consumables")}</TabsTrigger>
               <TabsTrigger value="durable" className="h-11 w-full min-w-0 px-1 text-[11px] sm:text-sm">{t("大额耐用品", "Durable Goods")}</TabsTrigger>
@@ -146,9 +147,10 @@ export default function BelongingsPage() {
           <TabsContent value="subscriptions"><SubscriptionPanel /></TabsContent>
           <TabsContent value="daily">
             {dailyItems.length === 0 ? <CollectionFeedback loading={dailyLoading} error={dailyError} retry={reloadDaily}><EmptyState figure={moduleFigure.daily} title={t("家里的常备物，都有个位置", "A home for your everyday essentials")} hint={t("记下日用品，下次补货前先看一眼。", "Keep track of everyday items before you restock.")} action={<Button onClick={() => { resetEditor(); setDailyDialog(true); }}>{t("添加第一件日用品", "Add your first item")}</Button>} /></CollectionFeedback> : (
+              <FlipStage flipKey={dailyItems.map((item: any) => item.id).join(",")}>
               <ul className="row-list">
                 {dailyItems.map((item: any, i: number) => (
-                  <li key={item.id} style={{ ['--i' as any]: i }} className="row-item enter-up">
+                  <li key={item.id} data-flip-id={item.id} data-continuity-origin style={{ ['--i' as any]: i }} className="row-item enter-up">
                     <div className="row-main">
                       <span className="row-title">{item.name}</span>
                       <span className="row-meta">{item.category}</span>
@@ -161,17 +163,19 @@ export default function BelongingsPage() {
                   </li>
                 ))}
               </ul>
+              </FlipStage>
             )}
           </TabsContent>
 
           <TabsContent value="durable">
             {durableItems.length === 0 ? <CollectionFeedback loading={durableLoading} error={durableError} retry={reloadDurable}><EmptyState figure={moduleFigure.durable} title={t("让每一件好物，都用得值得", "Make the most of things you keep")} hint={t("记下购入价格和日期，看看每天摊下来多少钱。", "Add its price and purchase date to follow the daily cost.")} action={<Button onClick={() => { resetEditor(); setDurableDialog(true); }}>{t("添加第一件耐用品", "Add a durable item")}</Button>} /></CollectionFeedback> : (
+              <FlipStage flipKey={durableItems.map((item: any) => item.id).join(",")}>
               <ul className="row-list">
                 {durableItems.map((item: any, i: number) => {
                   const calc = calcDurable(item);
                   const used = Math.min(1, calc.daysUsed / Math.max(1, Number(item.expected_lifespan_days) || 1));
                   return (
-                    <li key={item.id} style={{ ['--i' as any]: i }} className="row-item enter-up items-start py-4">
+                    <li key={item.id} data-flip-id={item.id} data-continuity-origin style={{ ['--i' as any]: i }} className="row-item enter-up items-start py-4">
                       <div className="min-w-0 flex-1">
                         <div className="row-main">
                           <span className="row-title">{item.name}</span>
@@ -201,6 +205,7 @@ export default function BelongingsPage() {
                   );
                 })}
               </ul>
+              </FlipStage>
             )}
           </TabsContent>
         </Tabs>

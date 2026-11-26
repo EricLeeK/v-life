@@ -2,11 +2,12 @@ import { Heading } from "@/components/ui/typography";
 import { LayoutDashboard, Carrot, Package, CalendarDays, Flame, Wallet, CheckSquare, CalendarCheck, Lightbulb, Target, Settings, Scale, LogOut, Languages, BookOpen, ShoppingBag, Sparkles } from "@/components/icons/ModuleIcons";
 import { MoreHorizontal, X } from "lucide-react";
 import { NavLink } from "@/components/NavLink";
-import { useState, useEffect, useRef, useId, type ReactNode } from "react";
+import { useState, useEffect, useRef, useId, type CSSProperties, type ReactNode } from "react";
 import { useLocation } from "react-router-dom";
-import { AnimatePresence, LayoutGroup, motion, useIsPresent, useReducedMotion } from "motion/react";
+import { AnimatePresence, motion, useIsPresent, useReducedMotion } from "motion/react";
 import { motionTokens } from "@/lib/motion-tokens";
 import { cn } from "@/lib/utils";
+import { TravelIndicator } from "@/components/ui/travel-indicator";
 import { useAuth } from "@/contexts/AuthContext";
 import { useLang } from "@/contexts/LanguageContext";
 import { useSettings } from "@/hooks/useData";
@@ -22,7 +23,6 @@ export function MobileNav() {
   const [showMore, setShowMore] = useState(false);
   const reduced = useReducedMotion();
   const { pathname } = useLocation();
-  const navGroupId = useId();
   const { signOut } = useAuth();
   const { t, lang, toggleLang } = useLang();
   const { data: settings } = useSettings();
@@ -30,6 +30,13 @@ export function MobileNav() {
   const morePanelId = useId();
   const moreButtonRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
+  // The panel belongs to the More button: it grows out of, and folds back into, that corner of the bar.
+  const [moreOrigin, setMoreOrigin] = useState("100% 100%");
+  const toggleMore = () => {
+    const rect = moreButtonRef.current?.getBoundingClientRect();
+    if (rect && rect.width > 0) setMoreOrigin(`${(rect.left + rect.width / 2).toFixed(1)}px 100%`);
+    setShowMore((open) => !open);
+  };
 
   const primaryItems = [
         { title: t("首页", "Home"), url: "/", icon: LayoutDashboard },
@@ -118,8 +125,9 @@ export function MobileNav() {
             role="dialog"
             aria-modal="true"
             aria-label={t("更多功能菜单", "More features menu")}
-            initial={{ y: 24 }} animate={{ y: 0 }} exit={{ y: 16 }}
+            initial={reduced ? false : { scale: 0.9, y: 10 }} animate={{ scale: 1, y: 0 }} exit={reduced ? undefined : { scale: 0.94, y: 6 }}
             transition={reduced ? { duration: 0 } : motionTokens.spring.responsive}
+            style={{ transformOrigin: moreOrigin }}
             className="mobile-more-panel absolute bottom-16 left-0 right-0 max-h-[calc(100dvh-6rem)] overflow-y-auto rounded-t-lg bg-card border border-border p-4 shadow-lg"
             onClick={(e) => e.stopPropagation()}
           >
@@ -128,12 +136,13 @@ export function MobileNav() {
               <button type="button" aria-label={t("关闭更多菜单", "Close more menu")} className="paper-button inline-flex h-11 w-11 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" onClick={closeMore}><X className="h-4 w-4" /></button>
             </div>
             <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
-              {visibleMoreItems.map((item) => (
+              {visibleMoreItems.map((item, index) => (
                 <NavLink
                   key={item.url}
                   to={item.url}
                   end={item.url === "/"}
-                  className="paper-button min-h-16 flex flex-col items-center justify-center gap-1.5 p-2 rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  style={{ "--stagger-index": Math.min(index, 9) } as CSSProperties}
+                  className="continuity-stagger-item paper-button min-h-16 flex flex-col items-center justify-center gap-1.5 p-2 rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   activeClassName="bg-muted text-foreground"
                   onClick={() => setShowMore(false)}
                 >
@@ -164,8 +173,7 @@ export function MobileNav() {
       </AnimatePresence>
 
       {/* Bottom nav bar */}
-      <nav aria-label={t("移动主导航", "Mobile navigation")} className={cn("fixed bottom-0 left-0 right-0 bg-card border-t border-border md:hidden", showMore ? "z-[70]" : "z-50")}>
-        <LayoutGroup id={navGroupId}>
+      <nav data-shell-fixed="bottom" aria-label={t("移动主导航", "Mobile navigation")} className={cn("fixed bottom-0 left-0 right-0 bg-card border-t border-border md:hidden", showMore ? "z-[70]" : "z-50")}>
         <div className="relative isolate flex items-center h-16 gap-1 px-2">
           {visiblePrimaryItems.map((item) => (
             <NavLink
@@ -177,7 +185,7 @@ export function MobileNav() {
               onClick={() => setShowMore(false)}
             >
               {({ isActive }) => <>
-                {isActive && !showMore && <motion.span aria-hidden="true" layoutId="mobile-active" className="mobile-nav-surface absolute inset-0 z-0 rounded-lg bg-muted" transition={reduced ? { duration: 0 } : motionTokens.spring.responsive} />}
+                {isActive && !showMore && <TravelIndicator group="mobile-active" className="mobile-nav-surface absolute inset-0 z-0 rounded-lg bg-muted" />}
                 <item.icon className="relative z-10 h-5 w-5" />
                 <span className="relative z-10 text-[11px]">{item.title}</span>
               </>}
@@ -186,7 +194,7 @@ export function MobileNav() {
           <button
             ref={moreButtonRef}
             type="button"
-            onClick={() => setShowMore(!showMore)}
+            onClick={toggleMore}
             aria-expanded={showMore}
             aria-controls={morePanelId}
             aria-label={t("更多菜单", "More menu")}
@@ -195,12 +203,11 @@ export function MobileNav() {
               moreActive ? "text-foreground font-medium" : "text-muted-foreground hover:text-foreground"
             )}
           >
-            {moreActive && <motion.span aria-hidden="true" layoutId="mobile-active" className="mobile-nav-surface absolute inset-0 z-0 rounded-lg bg-muted" transition={reduced ? { duration: 0 } : motionTokens.spring.responsive} />}
+            {moreActive && <TravelIndicator group="mobile-active" className="mobile-nav-surface absolute inset-0 z-0 rounded-lg bg-muted" />}
             <MoreHorizontal className="relative z-10 h-5 w-5" />
             <span className="relative z-10 text-[11px]">{t("更多", "More")}</span>
           </button>
         </div>
-        </LayoutGroup>
       </nav>
     </>
   );

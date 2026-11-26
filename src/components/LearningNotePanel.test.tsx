@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { LearningNotePanel } from "./LearningNotePanel";
 
 const course = {
@@ -40,8 +40,8 @@ describe("LearningNotePanel", () => {
     expect(screen.getByRole("heading", { name: "Chain rule" })).toBeInTheDocument();
     expect(screen.getByText("Compute gradients")).toBeInTheDocument();
 
-    const editTab = screen.getByRole("tab", { name: /编辑/ });
-    fireEvent.mouseDown(editTab, { button: 0, ctrlKey: false });
+    const editTab = within(screen.getByRole("group", { name: "笔记视图" })).getByRole("button", { name: /编辑/ });
+    fireEvent.click(editTab);
 
     expect(screen.getByDisplayValue(/Chain rule/)).toBeInTheDocument();
   });
@@ -131,7 +131,7 @@ describe("LearningNotePanel", () => {
 
     // notes prop 仍是旧列表（真实应用中缓存乐观更新会补上新笔记）
     await waitFor(() => {
-      expect(screen.getByRole("tab", { name: "编辑" })).toHaveAttribute("data-state", "active");
+      expect(within(screen.getByRole("group", { name: "笔记视图" })).getByRole("button", { name: "编辑" })).toHaveAttribute("aria-pressed", "true");
     });
     expect(screen.getByDisplayValue("新笔记")).toBeInTheDocument();
     expect(screen.queryByDisplayValue("Backpropagation")).not.toBeInTheDocument();
@@ -150,7 +150,7 @@ describe("LearningNotePanel", () => {
       />,
     );
 
-    fireEvent.mouseDown(screen.getByRole("tab", { name: /编辑/ }), { button: 0, ctrlKey: false });
+    fireEvent.click(within(screen.getByRole("group", { name: "笔记视图" })).getByRole("button", { name: /编辑/ }));
     fireEvent.change(screen.getByLabelText(/内容/), { target: { value: "autosaved draft" } });
 
     expect(onSaveNote).not.toHaveBeenCalled();
@@ -176,7 +176,7 @@ describe("LearningNotePanel", () => {
       />,
     );
 
-    fireEvent.mouseDown(screen.getByRole("tab", { name: /编辑/ }), { button: 0, ctrlKey: false });
+    fireEvent.click(within(screen.getByRole("group", { name: "笔记视图" })).getByRole("button", { name: /编辑/ }));
     fireEvent.change(screen.getByLabelText(/内容/), { target: { value: "A draft survives the focus switch." } });
     fireEvent.click(screen.getByRole("button", { name: "专注学习" }));
     expect(screen.getByRole("dialog", { name: "专注学习工作区" })).toBeInTheDocument();
@@ -203,7 +203,7 @@ describe("LearningNotePanel", () => {
     );
 
     fireEvent.click(screen.getByRole("button", { name: "专注学习" }));
-    fireEvent.mouseDown(screen.getByRole("tab", { name: /编辑/ }), { button: 0, ctrlKey: false });
+    fireEvent.click(within(screen.getByRole("group", { name: "笔记视图" })).getByRole("button", { name: /编辑/ }));
     fireEvent.change(screen.getByLabelText(/内容/), { target: { value: "Unsaved but preserved while changing notes." } });
     fireEvent.click(screen.getByRole("button", { name: /Gradient descent/ }));
 
@@ -234,7 +234,7 @@ describe("LearningNotePanel", () => {
       );
 
       fireEvent.click(screen.getByRole("button", { name: "专注学习" }));
-      fireEvent.mouseDown(screen.getByRole("tab", { name: /编辑/ }), { button: 0, ctrlKey: false });
+      fireEvent.click(within(screen.getByRole("group", { name: "笔记视图" })).getByRole("button", { name: /编辑/ }));
       fireEvent.change(screen.getByLabelText(/内容/), { target: { value: "older autosave" } });
       await act(async () => {
         vi.advanceTimersByTime(1000);
@@ -279,7 +279,7 @@ describe("LearningNotePanel", () => {
     );
 
     fireEvent.click(screen.getByRole("button", { name: "专注学习" }));
-    fireEvent.mouseDown(screen.getByRole("tab", { name: /编辑/ }), { button: 0, ctrlKey: false });
+    fireEvent.click(within(screen.getByRole("group", { name: "笔记视图" })).getByRole("button", { name: /编辑/ }));
     fireEvent.change(screen.getByLabelText(/内容/), { target: { value: "Keep this while offline." } });
     fireEvent.click(screen.getByRole("button", { name: /Gradient descent/ }));
 

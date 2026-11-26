@@ -15,7 +15,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ArcScope } from "@/components/arc/ArcScope";
 import ActionButton from "@/vendor/uiarc/registry/components/action-button/action-button";
-import BottomSheet from "@/vendor/uiarc/registry/components/bottom-sheet/bottom-sheet";
+import BottomSheet from "@/components/arc/OriginSheet";
 import SegmentedControl from "@/vendor/uiarc/registry/components/segmented-control/segmented-control";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Input } from "@/components/ui/input";

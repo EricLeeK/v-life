@@ -98,4 +98,31 @@ describe("AppShell", () => {
     expect(screen.getByRole("navigation", { name: "主导航" })).toBeInTheDocument();
     expect(screen.getByRole("status", { name: "正在加载首页" })).toHaveAttribute("data-skeleton", "dashboard");
   });
+
+  it("shares AppShellContext across reloaded module instances so AppChrome never nests", async () => {
+    vi.resetModules();
+    const reloaded = await import("@/components/AppLayout");
+    const ReloadedAppLayout = reloaded.AppLayout;
+
+    render(
+      <MemoryRouter initialEntries={["/pantry"]}>
+        <Routes>
+          <Route element={<AppShell />}>
+            <Route
+              path="/pantry"
+              element={
+                <ReloadedAppLayout title="食材管理">
+                  <p>食材内容</p>
+                </ReloadedAppLayout>
+              }
+            />
+          </Route>
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByText("食材内容")).toBeInTheDocument();
+    expect(screen.getAllByRole("navigation", { name: "主导航" })).toHaveLength(1);
+    expect(screen.getAllByRole("button", { name: "切换侧栏" })).toHaveLength(1);
+  });
 });

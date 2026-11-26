@@ -1,0 +1,323 @@
+/* Spatial Continuity System — shared curves, background step-back, corner-anchored menus, and collapsibles. */
+:root {
+  --ease-continuity: cubic-bezier(0.32, 0.72, 0, 1);
+  --ease-in-screen: cubic-bezier(0.65, 0, 0.35, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --ease-continuity: linear;
+    --ease-in-screen: linear;
+  }
+}
+
+/*
+ * Pattern (c): AppShell steps back subtly when a focal compact-bar panel (e.g. AI Assistant) opens.
+ *
+ * A transformed frame becomes the containing block of its fixed descendants, so setShellStepBack()
+ * publishes where the viewport sits inside the frame: the scale is aimed at the centre of what is
+ * on screen, the rounded clip follows the viewport rather than the document, and [data-shell-fixed]
+ * chrome (sidebar, bottom bar) stays exactly where it was however far the page is scrolled.
+ */
+.app-shell-frame {
+  transition: transform 360ms var(--ease-continuity);
+}
+
+/*
+ * The rounded clip is static for the whole step-back: an animated clip radius repaints the entire
+ * page on every frame. Only the transform moves, which the compositor plays without repainting.
+ */
+html[data-shell-stepback] .app-shell-frame {
+  transform: scale(1);
+  transform-origin: 50% var(--shell-origin-y, 50vh);
+  will-change: transform;
+  clip-path: inset(
+    var(--shell-fixed-top, 0px) 0px calc(-1 * var(--shell-fixed-bottom, 0px)) 0px round 14px
+  );
+}
+
+html[data-shell-stepback="true"] .app-shell-frame {
+  transform: scale(0.985);
+}
+
+html[data-shell-stepback] [data-shell-fixed="top"] {
+  translate: 0 var(--shell-fixed-top, 0px);
+}
+
+html[data-shell-stepback] [data-shell-fixed="bottom"] {
+  translate: 0 var(--shell-fixed-bottom, 0px);
+}
+
+@media (max-width: 767px) {
+  html[data-shell-stepback] .app-shell-frame {
+    clip-path: inset(
+      var(--shell-fixed-top, 0px) 0px calc(-1 * var(--shell-fixed-bottom, 0px)) 0px round 18px
+    );
+  }
+  html[data-shell-stepback="true"] .app-shell-frame {
+    transform: scale(0.95);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-shell-frame,
+  html[data-shell-stepback] .app-shell-frame {
+    transform: none !important;
+    clip-path: none !important;
+    transition: none !important;
+  }
+  html[data-shell-stepback] [data-shell-fixed] {
+    translate: none !important;
+  }
+}
+
+/* The closing shell and the source copy are pictures of a state, not live UI: nothing inside may replay or ease. */
+.continuity-flight-shell,
+.continuity-flight-shell *,
+.continuity-source-ghost,
+.continuity-source-ghost * {
+  animation: none !important;
+  transition: none !important;
+}
+
+/* Content a growing frame uncovers is already there: its own entrance fade is held off for the flight. */
+[data-continuity-reveal] {
+  opacity: 1 !important;
+}
+
+/* The pressed control is the open surface for as long as that surface is open. */
+[data-continuity-away] {
+  opacity: 0 !important;
+  transition: none !important;
+}
+
+/* Pattern (f): Popovers and dropdown menus grow from the trigger corner that opened them. */
+@keyframes continuity-menu-in {
+  0% {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes continuity-menu-out {
+  0% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+
+@keyframes continuity-item-in {
+  0% {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.continuity-popover-panel {
+  transform-origin: var(--radix-popover-content-transform-origin, 50% 0%);
+}
+
+.continuity-dropdown-panel {
+  transform-origin: var(--radix-dropdown-menu-content-transform-origin, 50% 0%);
+}
+
+.continuity-dropdown-subpanel {
+  transform-origin: var(--radix-dropdown-menu-content-transform-origin, 0% 0%);
+}
+
+/* Context menus, hover cards and tooltips grow from the point or control they belong to. */
+.continuity-anchored {
+  transform-origin: var(
+    --radix-context-menu-content-transform-origin,
+    var(--radix-hover-card-content-transform-origin, var(--radix-tooltip-content-transform-origin, 50% 50%))
+  );
+}
+
+/* Scrims leave with their surface instead of cutting while it is still moving. */
+@keyframes continuity-scrim-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+.continuity-scrim[data-state="closed"] {
+  animation: continuity-scrim-out 200ms linear both;
+}
+
+.continuity-popover-panel[data-state="open"],
+.continuity-dropdown-panel[data-state="open"],
+.continuity-dropdown-subpanel[data-state="open"] {
+  animation: continuity-menu-in 240ms var(--ease-continuity) both;
+}
+
+.continuity-popover-panel[data-state="closed"],
+.continuity-dropdown-panel[data-state="closed"],
+.continuity-dropdown-subpanel[data-state="closed"] {
+  animation: continuity-menu-out 150ms var(--ease-out) both;
+}
+
+@media (max-width: 767px) {
+  .continuity-popover-panel[data-state="open"],
+  .continuity-dropdown-panel[data-state="open"] {
+    animation-duration: 340ms;
+  }
+}
+
+.continuity-dropdown-panel[data-state="open"] [role="menuitem"],
+.continuity-dropdown-panel[data-state="open"] [role="menuitemcheckbox"],
+.continuity-dropdown-panel[data-state="open"] [role="menuitemradio"] {
+  animation: continuity-item-in 200ms var(--ease-continuity) backwards;
+}
+
+.continuity-dropdown-panel[data-state="open"] :is([role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"]):nth-child(1) { animation-delay: 55ms; }
+.continuity-dropdown-panel[data-state="open"] :is([role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"]):nth-child(2) { animation-delay: 80ms; }
+.continuity-dropdown-panel[data-state="open"] :is([role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"]):nth-child(3) { animation-delay: 105ms; }
+.continuity-dropdown-panel[data-state="open"] :is([role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"]):nth-child(4) { animation-delay: 130ms; }
+.continuity-dropdown-panel[data-state="open"] :is([role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"]):nth-child(n+5) { animation-delay: 150ms; }
+
+/* Items of a panel that has just grown from its control arrive one after another, ~22ms apart. */
+.continuity-stagger-item {
+  animation: continuity-item-in 220ms var(--ease-continuity) backwards;
+  animation-delay: calc(70ms + var(--stagger-index, 0) * 22ms);
+}
+
+/* Pattern (h): Smooth Radix Collapsible height disclosure (Finance weekly groups, ProjectSidebar archived). */
+@keyframes continuity-collapsible-down {
+  from {
+    height: 0;
+    opacity: 0;
+  }
+  to {
+    height: var(--radix-collapsible-content-height);
+    opacity: 1;
+  }
+}
+
+@keyframes continuity-collapsible-up {
+  from {
+    height: var(--radix-collapsible-content-height);
+    opacity: 1;
+  }
+  to {
+    height: 0;
+    opacity: 0;
+  }
+}
+
+.continuity-collapsible-content {
+  overflow: hidden;
+}
+
+.continuity-collapsible-content[data-state="open"] {
+  animation: continuity-collapsible-down 260ms var(--ease-continuity);
+}
+
+.continuity-collapsible-content[data-state="closed"] {
+  animation: continuity-collapsible-up 200ms var(--ease-continuity);
+}
+
+.continuity-chevron {
+  transition: transform 220ms var(--ease-continuity);
+}
+
+[data-state="open"] > * .continuity-chevron,
+[data-state="open"] > .continuity-chevron,
+[aria-expanded="true"] .continuity-chevron {
+  transform: rotate(180deg);
+}
+
+/* Directional content entrance for TabsContent, split workbenches, and calendar ranges. */
+@keyframes continuity-enter-from-right {
+  from {
+    opacity: 0;
+    transform: translate3d(14px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes continuity-enter-from-left {
+  from {
+    opacity: 0;
+    transform: translate3d(-14px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes continuity-enter-from-bottom {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes continuity-enter-from-top {
+  from {
+    opacity: 0;
+    transform: translate3d(0, -10px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.continuity-slide-right {
+  animation: continuity-enter-from-right 230ms var(--ease-continuity) backwards;
+}
+
+.continuity-slide-left {
+  animation: continuity-enter-from-left 230ms var(--ease-continuity) backwards;
+}
+
+.continuity-slide-up {
+  animation: continuity-enter-from-bottom 220ms var(--ease-continuity) backwards;
+}
+
+.continuity-slide-down {
+  animation: continuity-enter-from-top 220ms var(--ease-continuity) backwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .continuity-popover-panel[data-state],
+  .continuity-dropdown-panel[data-state],
+  .continuity-dropdown-subpanel[data-state],
+  .continuity-dropdown-panel[data-state="open"] [role="menuitem"],
+  .continuity-dropdown-panel[data-state="open"] [role="menuitemcheckbox"],
+  .continuity-dropdown-panel[data-state="open"] [role="menuitemradio"],
+  .continuity-collapsible-content[data-state],
+  .continuity-stagger-item,
+  .continuity-slide-right,
+  .continuity-slide-left,
+  .continuity-slide-up,
+  .continuity-slide-down {
+    animation: fade-in 150ms linear both !important;
+  }
+  .continuity-chevron {
+    transition: none !important;
+  }
+}

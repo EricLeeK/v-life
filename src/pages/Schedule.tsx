@@ -1,9 +1,7 @@
 import { useWarehouseProjectTasks } from "@/hooks/useProjectToday";
-import { Paragraph } from "@/components/ui/typography";
-import { moduleFigure } from "@/components/concepts/catalog";
-import { EmptyState } from "@/components/ui/empty-state";
-import { CollectionFeedback } from "@/components/concepts/CollectionFeedback";
-import { useState, useRef, useCallback, useMemo, useEffect } from "react";
+import { Heading, Paragraph } from "@/components/ui/typography";
+import { useState, useRef, useCallback, useMemo, useEffect, useLayoutEffect } from "react";
+import { CONTINUITY_EASE, continuityDurationMs, continuousMotionAllowed } from "@/lib/continuity";
 import { useLocation } from "react-router-dom";
 import { useLang } from "@/contexts/LanguageContext";
 import { AppLayout } from "@/components/AppLayout";
@@ -15,7 +13,7 @@ import { ArcScope } from "@/components/arc/ArcScope";
 import { DateField, TimeField } from "@/components/arc/DateField";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import BottomSheet from "@/vendor/uiarc/registry/components/bottom-sheet/bottom-sheet";
+import BottomSheet from "@/components/arc/OriginSheet";
 import { Plus, Trash2, ChevronLeft, ChevronRight } from "lucide-react";
 import {
   useScheduleByRange, scheduleHooks, useSettings, todoHooks,
@@ -141,6 +139,24 @@ export default function SchedulePage() {
   });
   const { toast } = useToast();
   const scrollRef = useRef<HTMLDivElement>(null);
+  const calendarStageRef = useRef<HTMLDivElement>(null);
+  const pendingStepRef = useRef<"prev" | "next" | "mode" | null>(null);
+
+  useLayoutEffect(() => {
+    const kind = pendingStepRef.current;
+    pendingStepRef.current = null;
+    if (!kind || !calendarStageRef.current || !continuousMotionAllowed()) return;
+    const dx = kind === "next" ? 18 : kind === "prev" ? -18 : 0;
+    const dy = kind === "mode" ? 8 : 0;
+    const anim = calendarStageRef.current.animate(
+      [
+        { opacity: 0.45, transform: `translate3d(${dx}px, ${dy}px, 0)` },
+        { opacity: 1, transform: "translate3d(0, 0, 0)" },
+      ],
+      { duration: continuityDurationMs("inScreen"), easing: CONTINUITY_EASE },
+    );
+    return () => anim.cancel();
+  }, [baseDate, viewMode]);
 
   const days = useMemo(() => {
     if (viewMode === "1day") return [baseDate];
@@ -393,18 +409,27 @@ export default function SchedulePage() {
 
   // Navigation
   const goBack = () => {
+    pendingStepRef.current = "prev";
     if (viewMode === "1day") setBaseDate(subDays(baseDate, 1));
     else if (viewMode === "3day") setBaseDate(subDays(baseDate, 3));
     else if (viewMode === "week") setBaseDate(subWeeks(baseDate, 1));
     else setBaseDate(subMonths(baseDate, 1));
   };
   const goForward = () => {
+    pendingStepRef.current = "next";
     if (viewMode === "1day") setBaseDate(addDays(baseDate, 1));
     else if (viewMode === "3day") setBaseDate(addDays(baseDate, 3));
     else if (viewMode === "week") setBaseDate(addWeeks(baseDate, 1));
     else setBaseDate(addMonths(baseDate, 1));
   };
-  const goToday = () => { const d = new Date(); d.setHours(0, 0, 0, 0); setBaseDate(d); };
+  const goToday = () => {
+    const d = new Date();
+    d.setHours(0, 0, 0, 0);
+    if (d.getTime() !== baseDate.getTime()) {
+      pendingStepRef.current = d.getTime() > baseDate.getTime() ? "next" : "prev";
+    }
+    setBaseDate(d);
+  };
 
   const now = new Date();
   const nowY = timeToY(now);
@@ -549,14 +574,23 @@ export default function SchedulePage() {
         <span className="text-[11px] text-muted-foreground mt-1 block">{form.color || t("默认颜色", "Default color")}</span>
       </div>
       {/* Recurrence */}
-      <div>
-        <Label htmlFor="event-recurrence">{t("重复", "Repeat")}</Label>
-        <select id="event-recurrence" value={form.recurrence_type} onChange={(e) => setForm({ ...form, recurrence_type: e.target.value })} className="native-select mt-1 w-full rounded-md border border-input bg-card px-3 text-base text-card-foreground">
-          <option value="none">{t("不重复", "No repeat")}</option>
-          <option value="daily">{t("每天", "Daily")}</option>
-          <option value="weekly">{t("每周", "Weekly")}</option>
-          <option value="monthly">{t("每月", "Monthly")}</option>
-        </select>
+      <div className="space-y-1.5">
+        <Label>{t("重复", "Repeat")}</Label>
+        <div>
+          <ArcScope>
+            <SegmentedControl
+              label={t("重复", "Repeat")}
+              value={form.recurrence_type}
+              onValueChange={(recurrence_type) => setForm({ ...form, recurrence_type })}
+              options={[
+                { value: "none", label: t("不重复", "None") },
+                { value: "daily", label: t("每天", "Daily") },
+                { value: "weekly", label: t("每周", "Weekly") },
+                { value: "monthly", label: t("每月", "Monthly") },
+              ]}
+            />
+          </ArcScope>
+        </div>
         {form.recurrence_type === "weekly" && (
           <div className="flex gap-1 mt-2">
             {(lang === "zh" ? ["一","二","三","四","五","六","日"] : ["M","T","W","T","F","S","S"]).map((d, i) => {
@@ -587,25 +621,28 @@ export default function SchedulePage() {
   );
 
   return (
-    <AppLayout title={t("日程计划", "Schedule")} concept={displayEvents.length > 0 ? moduleFigure.schedule : undefined}>
-      <div className="space-y-4">
-        {/* Toolbar */}
-        <div className="flex items-center gap-2 flex-wrap">
-          <Button variant="secondary" size="icon" className="h-9 w-9" onClick={goBack} aria-label={t("上一页", "Previous")}><ChevronLeft className="h-4 w-4" /></Button>
-          <Button variant="secondary" size="sm" onClick={goToday}>{t("今天", "Today")}</Button>
-          <Button variant="secondary" size="icon" className="h-9 w-9" onClick={goForward} aria-label={t("下一页", "Next")}><ChevronRight className="h-4 w-4" /></Button>
+    <AppLayout title={t("日程计划", "Schedule")} fullBleed>
+      <div className="flex h-[calc(100svh-8rem)] md:h-full flex-col gap-2.5 px-4 py-3 sm:px-6 lg:px-8 overflow-hidden">
+        {/* Compact header + toolbar in one row */}
+        <div className="flex items-center gap-2 flex-wrap shrink-0">
+          <Heading as="h1" className="heading-font text-lg sm:text-xl font-semibold tracking-tight text-foreground mr-2 shrink-0">
+            {t("日程计划", "Schedule")}
+          </Heading>
+          <Button variant="secondary" size="icon" className="h-8 w-8" onClick={goBack} aria-label={t("上一页", "Previous")}><ChevronLeft className="h-4 w-4" /></Button>
+          <Button variant="secondary" size="sm" className="h-8" onClick={goToday}>{t("今天", "Today")}</Button>
+          <Button variant="secondary" size="icon" className="h-8 w-8" onClick={goForward} aria-label={t("下一页", "Next")}><ChevronRight className="h-4 w-4" /></Button>
           <span className="text-sm font-medium text-foreground min-w-[100px]">{headerLabel}</span>
           <div className="flex-1" />
           {settings?.show_goals_in_schedule !== false && <GoalsBall />}
           <ArcScope>
-            <SegmentedControl label={t("日程视图", "Schedule view")} value={viewMode} onValueChange={value => setViewMode(value as ViewMode)} options={[
+            <SegmentedControl label={t("日程视图", "Schedule view")} value={viewMode} onValueChange={value => { pendingStepRef.current = "mode"; setViewMode(value as ViewMode); }} options={[
               { value: "1day", label: t("日", "Day") },
               { value: "3day", label: t("3天", "3 Day") },
               { value: "week", label: t("周", "Week") },
               { value: "month", label: t("月", "Month") },
             ]} />
           </ArcScope>
-          <Button size="sm" className="shrink-0 h-9" onClick={() => { setEditingItem(null); resetForm(); setDialogOpen(true); }}><Plus className="h-4 w-4 mr-1" />{t("新建", "New")}</Button>
+          <Button size="sm" className="shrink-0 h-8" onClick={() => { setEditingItem(null); resetForm(); setDialogOpen(true); }}><Plus className="h-4 w-4 mr-1" />{t("新建", "New")}</Button>
         </div>
 
         {/* Keep the action bar above the viewport edge while long forms scroll. */}
@@ -623,21 +660,24 @@ export default function SchedulePage() {
           {eventForm}
         </BottomSheet>
 
-        {displayEvents.length === 0 && <CollectionFeedback loading={isLoading} error={error} retry={refetch}>
-          <EmptyState figure={moduleFigure.schedule} compact title={t("这段时间，还留着空白", "This time is yours to plan")}
-            hint={t("在日历上选择时间，或从一件新安排开始。", "Pick a time on the calendar, or add a new event.")}
-            action={<Button variant="outline" onClick={() => { setEditingItem(null); resetForm(); setDialogOpen(true); }}>{t("安排一件事", "Add an event")}</Button>} />
-        </CollectionFeedback>}
+        {error && !isLoading && (
+          <div role="alert" className="flex items-center justify-between gap-2 rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-xs text-destructive shrink-0">
+            <span>{t("日程加载失败", "Failed to load schedule")}</span>
+            <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={() => void refetch()}>{t("重试", "Retry")}</Button>
+          </div>
+        )}
 
         {/* Month View */}
         {viewMode === "month" ? (
-          <MonthView baseDate={baseDate} events={displayEvents} onEdit={openEdit} onCreateAt={handleCreateAt} />
+          <div ref={calendarStageRef} className="flex-1 min-h-0 overflow-y-auto [scrollbar-gutter:stable]">
+            <MonthView baseDate={baseDate} events={displayEvents} onEdit={openEdit} onCreateAt={handleCreateAt} />
+          </div>
         ) : (
-          /* Day/Week Grid View */
-          <div className="border border-border rounded-lg overflow-hidden bg-card overflow-x-auto">
-            <div className="min-w-[600px] sm:min-w-0">
+          /* Day/Week Grid View — fills remaining viewport height and scrolls internally */
+          <div ref={calendarStageRef} className="flex-1 min-h-0 flex flex-col border border-border rounded-lg overflow-hidden bg-card overflow-x-auto">
+            <div className="flex flex-1 min-h-0 flex-col min-w-[600px] sm:min-w-0">
               {/* Day headers */}
-              <div className={`grid ${gridCols} border-b border-border bg-muted/40`}>
+              <div className={`grid ${gridCols} shrink-0 overflow-hidden [scrollbar-gutter:stable] border-b border-border bg-muted/40`}>
                 <div className="p-2 text-xs text-muted-foreground" />
                 {days.map((d) => {
                   const isToday = format(d, "yyyy-MM-dd") === todayStr;
@@ -654,48 +694,46 @@ export default function SchedulePage() {
                 })}
               </div>
 
-            {/* Scrollable time grid */}
-            <div ref={scrollRef} className="max-h-[calc(100vh-220px)] overflow-y-auto relative">
-              <div className={`grid ${gridCols} pt-2 pb-2`} style={{ height: `${TOTAL_HOURS * HOUR_HEIGHT + 16}px` }}>
-                {/* Time gutter */}
-                <div className="relative">
-                  {Array.from({ length: TOTAL_HOURS + 1 }).map((_, i) => (
-                    <div key={i} className="absolute right-1 text-[11px] text-muted-foreground"
-                      style={{ top: `${i * HOUR_HEIGHT + 8 - 5}px`, lineHeight: "1" }}>
-                      {`${String(i + VISIBLE_START).padStart(2, "0")}:00`}
-                    </div>
+              {/* Scrollable time grid */}
+              <div ref={scrollRef} className="flex-1 min-h-0 overflow-y-auto [scrollbar-gutter:stable] relative">
+                <div className={`grid ${gridCols} pt-2 pb-2`} style={{ height: `${TOTAL_HOURS * HOUR_HEIGHT + 16}px` }}>
+                  {/* Time gutter */}
+                  <div className="relative">
+                    {Array.from({ length: TOTAL_HOURS + 1 }).map((_, i) => (
+                      <div key={i} className="absolute right-1 text-[11px] text-muted-foreground"
+                        style={{ top: `${i * HOUR_HEIGHT + 8 - 5}px`, lineHeight: "1" }}>
+                        {`${String(i + VISIBLE_START).padStart(2, "0")}:00`}
+                      </div>
+                    ))}
+                  </div>
+
+                  {days.map((day) => (
+                    <DayColumn key={day.toISOString()} day={day} events={getEventsForDay(day)}
+                      isToday={format(day, "yyyy-MM-dd") === todayStr}
+                      onEdit={openEdit} onDragEnd={handleDragEnd} onCreateAt={handleCreateAt} />
                   ))}
-                </div>
 
-                {days.map((day) => (
-                  <DayColumn key={day.toISOString()} day={day} events={getEventsForDay(day)}
-                    isToday={format(day, "yyyy-MM-dd") === todayStr}
-                    onEdit={openEdit} onDragEnd={handleDragEnd} onCreateAt={handleCreateAt} />
-                ))}
-
-                {/* Current time line */}
-                {todayDayIndex >= 0 && nowY >= 0 && nowY <= TOTAL_HOURS * HOUR_HEIGHT && (
-                  <div className="absolute pointer-events-none"
-                    style={{ top: `${nowY}px`, left: viewMode === "week" ? "40px" : "50px", right: 0, zIndex: 20 }}>
-                    <div className="relative w-full">
-                      <div className="absolute h-[2px] bg-destructive"
-                        style={{
-                          left: `${(todayDayIndex / days.length) * 100}%`,
-                          width: `${100 / days.length}%`,
-                        }}>
-                        <div className="absolute -left-1 -top-[3px] w-2 h-2 rounded-full bg-destructive" />
-                        <div className="absolute -right-1 -top-[3px] w-2 h-2 rounded-full bg-destructive" />
+                  {/* Current time line */}
+                  {todayDayIndex >= 0 && nowY >= 0 && nowY <= TOTAL_HOURS * HOUR_HEIGHT && (
+                    <div className="absolute pointer-events-none"
+                      style={{ top: `${nowY}px`, left: viewMode === "week" ? "40px" : "50px", right: 0, zIndex: 20 }}>
+                      <div className="relative w-full">
+                        <div className="absolute h-[2px] bg-destructive"
+                          style={{
+                            left: `${(todayDayIndex / days.length) * 100}%`,
+                            width: `${100 / days.length}%`,
+                          }}>
+                          <div className="absolute -left-1 -top-[3px] w-2 h-2 rounded-full bg-destructive" />
+                          <div className="absolute -right-1 -top-[3px] w-2 h-2 rounded-full bg-destructive" />
+                        </div>
                       </div>
                     </div>
-                  </div>
-                )}
+                  )}
+                </div>
               </div>
             </div>
           </div>
-        </div>
         )}
-
-        {/* Time distribution analysis */}
       </div>
     </AppLayout>
   );
