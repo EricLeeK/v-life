@@ -103,12 +103,14 @@ export default defineConfig(() => {
     }),
   ],
   resolve: {
-    alias: {
-      "@/registry": path.resolve(__dirname, "./src/vendor/uiarc/registry"),
-      "@": path.resolve(__dirname, "./src"),
+    alias: [
+      { find: /^lucide-react$/, replacement: path.resolve(__dirname, "./src/components/icons/lucideBridge.tsx") },
+      { find: "lucide-react-raw", replacement: path.resolve(__dirname, "./node_modules/lucide-react") },
+      { find: "@/registry", replacement: path.resolve(__dirname, "./src/vendor/uiarc/registry") },
+      { find: "@", replacement: path.resolve(__dirname, "./src") },
       // Canonical module registry shared with Supabase edge functions.
-      "@modules": path.resolve(__dirname, "./supabase/functions/_shared/moduleRegistry.ts"),
-    },
+      { find: "@modules", replacement: path.resolve(__dirname, "./supabase/functions/_shared/moduleRegistry.ts") },
+    ],
     dedupe: ["react", "react-dom", "react/jsx-runtime", "react/jsx-dev-runtime"],
   },
   optimizeDeps: {

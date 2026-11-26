@@ -11,10 +11,12 @@ export default defineConfig({
     include: ["src/**/*.{test,spec}.{ts,tsx}", "supabase/functions/_shared/*.test.ts"],
   },
   resolve: {
-    alias: {
-      "@/registry": path.resolve(__dirname, "./src/vendor/uiarc/registry"),
-      "@": path.resolve(__dirname, "./src"),
-      "@modules": path.resolve(__dirname, "./supabase/functions/_shared/moduleRegistry.ts"),
-    },
+    alias: [
+      { find: /^lucide-react$/, replacement: path.resolve(__dirname, "./src/components/icons/lucideBridge.tsx") },
+      { find: "lucide-react-raw", replacement: path.resolve(__dirname, "./node_modules/lucide-react") },
+      { find: "@/registry", replacement: path.resolve(__dirname, "./src/vendor/uiarc/registry") },
+      { find: "@", replacement: path.resolve(__dirname, "./src") },
+      { find: "@modules", replacement: path.resolve(__dirname, "./supabase/functions/_shared/moduleRegistry.ts") },
+    ],
   },
 });
