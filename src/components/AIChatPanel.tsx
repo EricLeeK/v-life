@@ -1,5 +1,19 @@
 import { Paragraph } from "@/components/ui/typography";
-import { useState, useRef, useEffect, useCallback, useMemo } from "react";
+import { useState, useRef, useEffect, useLayoutEffect, useCallback, useMemo, type PointerEvent as ReactPointerEvent } from "react";
+import {
+  CONTINUITY_EASE,
+  borderRadiusOf,
+  consumeRecentOrigin,
+  continuousMotionAllowed,
+  fadeOutBackdrop,
+  morphSurfaceClose,
+  morphSurfaceOpen,
+  peekRecentOrigin,
+  recordOriginElement,
+  rectOf,
+  setShellStepBack,
+  type OriginSnapshot,
+} from "@/lib/continuity";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -20,6 +34,7 @@ import { formatOpPreview, normalizeHabitCreate, rewriteCompleteOp } from "@/lib/
 import { isPersistentKind } from "@/lib/habits";
 import { executeSubscriptionChatOperation, preserveUsdExpenseRate } from './subscriptionChatOperations';
 import { existingTodayCommand, projectTodayRequest, projectTodayMiss } from "@/lib/projectTodayAgent";
+import { CirrusChatThread } from "./CirrusChatThread";
 import { useAuth } from '@/contexts/AuthContext';
 
 type MessageContent = string | Array<{ type: "text"; text: string } | { type: "image_url"; image_url: { url: string } }>;
@@ -32,6 +47,24 @@ type Message = {
   operations?: Operation[];
   status?: "pending" | "executed" | "error" | "preview";
 };
+
+// View identity is kept outside the message payload and survives status updates.
+const messageIds = new WeakMap<Message, string>();
+let nextMessageId = 0;
+
+function messageId(message: Message) {
+  const existing = messageIds.get(message);
+  if (existing) return existing;
+  const id = String(++nextMessageId);
+  messageIds.set(message, id);
+  return id;
+}
+
+function reviseMessage(message: Message, changes: Partial<Message>): Message {
+  const updated = { ...message, ...changes };
+  messageIds.set(updated, messageId(message));
+  return updated;
+}
 
 type Operation = {
   module: string;
@@ -232,6 +265,9 @@ export function AIChatPanel({ initialOpen = false, showLauncher = true }: { init
   const { user } = useAuth();
   const [isOpen, setIsOpen] = useState(initialOpen);
   const [messages, setMessages] = useState<Message[]>([]);
+  const [hiddenMessages, setHiddenMessages] = useState<Set<string>>(() => new Set());
+  const [pendingReply, setPendingReply] = useState(false);
+  const replyInFlightRef = useRef(false);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
   const [imageFiles, setImageFiles] = useState<File[]>([]);
@@ -240,18 +276,60 @@ export function AIChatPanel({ initialOpen = false, showLauncher = true }: { init
   const [currentSessionId, setCurrentSessionId] = useState<string | null>(null);
   const [recentlyCreatedIds, setRecentlyCreatedIds] = useState<Array<{ table: string; id: string }>>([]);
   const [undoTimer, setUndoTimer] = useState<number | null>(null);
-  const scrollRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const launcherRef = useRef<HTMLButtonElement>(null);
+  const backdropRef = useRef<HTMLDivElement>(null);
+  const lastOriginRef = useRef<OriginSnapshot | null>(null);
+  const dragStateRef = useRef<{ pointerId: number; startY: number; lastY: number; lastT: number; vy: number } | null>(null);
   const operationInFlightRef = useRef(false);
   const historyLoadInFlightRef = useRef(false);
   const conversationSessionRef = useRef<string | null>(null);
 
+  const openPanel = useCallback((trigger?: HTMLElement | null) => {
+    const captured =
+      (trigger ? recordOriginElement(trigger) : null) ??
+      peekRecentOrigin(1600) ??
+      (launcherRef.current ? recordOriginElement(launcherRef.current) : null);
+    if (captured) lastOriginRef.current = captured;
+    setIsOpen(true);
+  }, []);
+
+  const closePanel = useCallback(() => {
+    const dialog = dialogRef.current;
+    if (dialog) {
+      const homeTrigger = typeof document !== "undefined" ? document.querySelector<HTMLElement>("[data-ai-chat-origin]") : null;
+      const targetEl = (showLauncher ? launcherRef.current : null) ?? homeTrigger;
+      const targetRect = rectOf(targetEl) ?? lastOriginRef.current?.resolveLiveRect() ?? null;
+      const targetRadius = targetEl ? borderRadiusOf(targetEl, targetRect) : (lastOriginRef.current?.resolveBorderRadius() ?? 22);
+      morphSurfaceClose(dialog, targetRect, {
+        surfaceKey: "ai-chat-panel",
+        kind: "panel",
+        targetBorderRadius: targetRadius,
+        targetBackground: targetEl ? window.getComputedStyle(targetEl).backgroundColor : lastOriginRef.current?.background,
+        zIndex: 55,
+      });
+    }
+    // The scrim is unmounted with the panel; let the dim leave with it rather than cut.
+    fadeOutBackdrop(backdropRef.current);
+    setIsOpen(false);
+    requestAnimationFrame(() => {
+      const returnTarget = (showLauncher ? launcherRef.current : null) ??
+        (typeof document !== "undefined" ? document.querySelector<HTMLElement>("[data-ai-chat-origin]") : null);
+      returnTarget?.focus({ preventScroll: true });
+    });
+  }, [showLauncher]);
+
   useEffect(() => {
-    const handler = () => setIsOpen(true);
+    const handler = () => openPanel(typeof document !== "undefined" ? document.querySelector<HTMLElement>("[data-ai-chat-origin]") : null);
     window.addEventListener("open-ai-chat", handler);
     return () => window.removeEventListener("open-ai-chat", handler);
-  }, []);
+  }, [openPanel]);
+
+  useEffect(() => {
+    setShellStepBack(isOpen);
+    return () => setShellStepBack(false);
+  }, [isOpen]);
   const { toast } = useToast();
   const qc = useQueryClient();
   const { data: settings } = useSettings();
@@ -274,6 +352,7 @@ export function AIChatPanel({ initialOpen = false, showLauncher = true }: { init
 
   const { t, lang } = useLang();
   const moduleLabels = getModuleLabels(t);
+  const firstPromptIndex = messages.findIndex((message) => message.role === "user");
 
   const { data: sessions = [], refetch: refetchSessions } = useQuery({
     queryKey: ["ai_sessions"],
@@ -301,12 +380,6 @@ export function AIChatPanel({ initialOpen = false, showLauncher = true }: { init
       inputRef.current.style.height = Math.min(inputRef.current.scrollHeight, 200) + "px";
     }
   }, [input]);
-
-  useEffect(() => {
-    if (scrollRef.current) {
-      scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
-    }
-  }, [messages]);
 
   useEffect(() => {
     if (sessions.length > MAX_SESSIONS) {
@@ -339,6 +412,7 @@ export function AIChatPanel({ initialOpen = false, showLauncher = true }: { init
           status: m.actions ? "executed" : undefined,
         }))
       );
+      setHiddenMessages(new Set());
       setCurrentSessionId(sessionId);
       setShowHistory(false);
     } finally {
@@ -350,6 +424,7 @@ export function AIChatPanel({ initialOpen = false, showLauncher = true }: { init
   const startNewSession = () => {
     if (loading) return;
     setMessages([]);
+    setHiddenMessages(new Set());
     setCurrentSessionId(null);
     setShowHistory(false);
   };
@@ -718,7 +793,7 @@ export function AIChatPanel({ initialOpen = false, showLauncher = true }: { init
 
   const handleSend = async () => {
     const text = input.trim();
-    if ((!text && imageFiles.length === 0) || loading) return;
+    if ((!text && imageFiles.length === 0) || loading || replyInFlightRef.current) return;
     setInput("");
     if (inputRef.current) inputRef.current.style.height = "auto";
 
@@ -744,15 +819,28 @@ export function AIChatPanel({ initialOpen = false, showLauncher = true }: { init
     setMessages((prev) => [...prev, userMsg]);
     setImageFiles([]);
     setImagePreviews([]);
+    await generateReply([...messages, userMsg], userMsg, { text, savePrompt: true });
+  };
+
+  async function generateReply(
+    history: Message[],
+    prompt: Message,
+    { text, savePrompt }: { text: string; savePrompt: boolean },
+  ) {
+    replyInFlightRef.current = true;
     setLoading(true);
+    setPendingReply(true);
+    const appendReply = (reply: Message) => {
+      setPendingReply(false);
+      setMessages((previous) => [...previous, reply]);
+    };
 
     try {
       const sessionId = await ensureSession(text || "图片输入");
       conversationSessionRef.current = sessionId;
+      if (savePrompt) await saveMessage(sessionId, "user", prompt.content, prompt.imageUrls);
 
-      await saveMessage(sessionId, "user", text || "(图片)", currentImages.length > 0 ? currentImages : undefined);
-
-      const command = currentImages.length ? null : existingTodayCommand(text);
+      const command = savePrompt && !prompt.imageUrls?.length ? existingTodayCommand(text) : null;
       const parsed = await (async () => {
         if (command) {
           const found = await resolveProjectToday(command, false);
@@ -778,9 +866,14 @@ export function AIChatPanel({ initialOpen = false, showLauncher = true }: { init
         }
         const { data, error } = await supabase.functions.invoke("ai-chat", {
           body: {
-            messages: [...messages, userMsg].map((m) => ({
+            messages: history.map((m) => ({
               role: m.role,
-              content: m.contentRaw || m.content,
+              content: m.contentRaw || (m.imageUrls?.length && !savePrompt
+                ? [
+                  { type: "text", text: m.content },
+                  ...m.imageUrls.map((url) => ({ type: "image_url", image_url: { url } })),
+                ]
+                : m.content),
             })),
             session_id: sessionId,
             ...(isDemo ? {demo_subscription_snapshot:{subscriptions:[...subscriptionDemoRef.current.subscriptions],subscription_payments:[...subscriptionDemoRef.current.subscription_payments]}} : {}),
@@ -797,7 +890,7 @@ export function AIChatPanel({ initialOpen = false, showLauncher = true }: { init
       const summary: string = parsed.summary || "无法理解请求";
 
       if (operations.length > 0) {
-        if (aiMode === "direct") {
+        if (aiMode === "direct" && savePrompt) {
           const { results: execResults, createdIds, hasError } = await executeOperations(operations);
           const assistantMsg: Message = {
             role: "assistant",
@@ -805,7 +898,7 @@ export function AIChatPanel({ initialOpen = false, showLauncher = true }: { init
             operations,
             status: hasError ? "error" : "executed",
           };
-          setMessages((prev) => [...prev, assistantMsg]);
+          appendReply(assistantMsg);
           await saveMessage(sessionId, "assistant", assistantMsg.content, undefined, { operations });
 
           if (createdIds.length > 0) {
@@ -835,41 +928,80 @@ export function AIChatPanel({ initialOpen = false, showLauncher = true }: { init
             operations,
             status: "preview",
           };
-          setMessages((prev) => [...prev, assistantMsg]);
+          appendReply(assistantMsg);
           await saveMessage(sessionId, "assistant", assistantMsg.content, undefined, { operations, preview: true });
         }
       } else {
         const assistantMsg: Message = { role: "assistant", content: summary };
-        setMessages((prev) => [...prev, assistantMsg]);
+        appendReply(assistantMsg);
         await saveMessage(sessionId, "assistant", summary);
       }
 
       if (!isDemo) refetchSessions();
     } catch (e: any) {
-      setMessages((prev) => [
-        ...prev,
-        { role: "assistant", content: e.message },
-      ]);
+      appendReply({ role: "assistant", content: e.message });
       toast({ title: t("AI 调用失败", "AI call failed"), description: e.message, variant: "destructive" });
     } finally {
       conversationSessionRef.current = null;
+      replyInFlightRef.current = false;
+      setPendingReply(false);
       setLoading(false);
+    }
+  }
+
+  const handleThreadAction = async (action: "copy" | "regenerate" | "speak" | "delete", id: string) => {
+    const index = messages.findIndex((message) => messageId(message) === id);
+    if (index < 0) return;
+    const message = messages[index];
+    const text = sanitizeAssistantContent(message.content);
+    switch (action) {
+      case "copy":
+        try {
+          await navigator.clipboard.writeText(text);
+          toast({ title: t("已复制", "Copied") });
+        } catch {
+          toast({ title: t("无法复制消息", "Could not copy message"), variant: "destructive" });
+        }
+        break;
+      case "speak":
+        if (typeof window.speechSynthesis?.speak !== "function" || typeof SpeechSynthesisUtterance !== "function") {
+          toast({ title: t("当前浏览器不支持朗读", "Read aloud is unavailable in this browser") });
+          break;
+        }
+        window.speechSynthesis.cancel();
+        const speech = new SpeechSynthesisUtterance(text);
+        speech.lang = /\p{Script=Han}/u.test(text) ? "zh-CN" : "en";
+        window.speechSynthesis.speak(speech);
+        break;
+      case "delete":
+        if (!loading && !replyInFlightRef.current && !operationInFlightRef.current) {
+          setHiddenMessages((previous) => new Set(previous).add(id));
+        }
+        break;
+      case "regenerate": {
+        if (loading || replyInFlightRef.current || operationInFlightRef.current) return;
+        let promptIndex = index;
+        while (promptIndex >= 0 && messages[promptIndex].role !== "user") promptIndex--;
+        if (promptIndex < 0) return;
+        const prompt = messages[promptIndex];
+        await generateReply(messages.slice(0, promptIndex + 1), prompt, { text: prompt.content, savePrompt: false });
+        break;
+      }
     }
   };
 
   const handleConfirmExecute = async (msgIndex: number) => {
     const msg = messages[msgIndex];
-    if (!msg?.operations || operationInFlightRef.current || loading) return;
+    if (!msg?.operations || operationInFlightRef.current || replyInFlightRef.current || loading) return;
     operationInFlightRef.current = true;
     setLoading(true);
     try {
       const { results: execResults, hasError } = await executeOperations(msg.operations);
-      const updatedMsg: Message = {
-        ...msg,
+      const updatedMsg = reviseMessage(msg, {
         content: `${sanitizeAssistantContent(msg.content.split(/\n\n将执行以下操作|\n\nWill execute:/)[0])}\n\n${execResults.join("\n")}`,
         status: hasError ? "error" : "executed",
-      };
-      setMessages((prev) => prev.map((m, i) => (i === msgIndex ? updatedMsg : m)));
+      });
+      setMessages((prev) => prev.map((m) => m === msg ? updatedMsg : m));
       toast({ title: hasError ? t("操作未全部完成", "Some actions failed") : t("操作已执行", "Operation executed") });
     } catch (e: any) {
       toast({ title: t("执行失败", "Execution failed"), description: e.message, variant: "destructive" });
@@ -888,23 +1020,34 @@ export function AIChatPanel({ initialOpen = false, showLauncher = true }: { init
     if (!isDemo) refetchSessions();
   };
 
-  useEffect(() => {
-    if (!isOpen) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setIsOpen(false);
-    };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
+  // Focus trap and Escape handling for accessible dialog navigation
+  const dialogRef = useRef<HTMLDivElement>(null);
+
+  useLayoutEffect(() => {
+    if (!isOpen || !dialogRef.current) return;
+    const origin =
+      lastOriginRef.current ??
+      consumeRecentOrigin(2000) ??
+      (launcherRef.current ? recordOriginElement(launcherRef.current) : null);
+    if (origin) lastOriginRef.current = origin;
+    morphSurfaceOpen(dialogRef.current, origin, {
+      surfaceKey: "ai-chat-panel",
+      kind: "panel",
+      targetBorderRadius: 12,
+    });
   }, [isOpen]);
 
-  // Focus trap for accessible dialog navigation
-  const dialogRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!isOpen) return;
     const container = dialogRef.current;
     if (!container) return;
 
-    const handleTabKey = (e: KeyboardEvent) => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !e.defaultPrevented) {
+        e.preventDefault();
+        closePanel();
+        return;
+      }
       if (e.key !== "Tab") return;
       const currentFocusables = Array.from(
         container.querySelectorAll<HTMLElement>(
@@ -929,42 +1072,117 @@ export function AIChatPanel({ initialOpen = false, showLauncher = true }: { init
       }
     };
 
-    window.addEventListener("keydown", handleTabKey);
-    return () => window.removeEventListener("keydown", handleTabKey);
-  }, [isOpen, showHistory]);
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [isOpen, showHistory, closePanel]);
+
+  const handleHeaderPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (!continuousMotionAllowed()) return;
+    if (e.button !== 0 || (e.target instanceof Element && e.target.closest("button, a, input, textarea"))) return;
+    dragStateRef.current = {
+      pointerId: e.pointerId,
+      startY: e.clientY,
+      lastY: e.clientY,
+      lastT: performance.now(),
+      vy: 0,
+    };
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+  };
+
+  const handleHeaderPointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const drag = dragStateRef.current;
+    const panel = dialogRef.current;
+    if (!drag || drag.pointerId !== e.pointerId || !panel) return;
+    const now = performance.now();
+    const dt = Math.max(1, now - drag.lastT);
+    drag.vy = (e.clientY - drag.lastY) / dt;
+    drag.lastY = e.clientY;
+    drag.lastT = now;
+
+    const dy = Math.max(0, e.clientY - drag.startY);
+    const progress = Math.min(1, dy / 320);
+    const scale = 1 - progress * 0.14;
+    panel.style.transformOrigin = "50% 85%";
+    panel.style.transform = `translate3d(0, ${dy.toFixed(1)}px, 0) scale(${scale.toFixed(4)})`;
+    if (backdropRef.current) {
+      backdropRef.current.style.opacity = String(Math.max(0.1, 1 - progress * 0.85));
+    }
+  };
+
+  const finishHeaderDrag = (e: ReactPointerEvent<HTMLDivElement>, cancelled = false) => {
+    const drag = dragStateRef.current;
+    const panel = dialogRef.current;
+    if (!drag || drag.pointerId !== e.pointerId || !panel) return;
+    dragStateRef.current = null;
+    e.currentTarget.releasePointerCapture?.(e.pointerId);
+
+    const dy = Math.max(0, e.clientY - drag.startY);
+    const shouldDismiss = !cancelled && (dy > 110 || (dy > 32 && drag.vy > 0.55));
+    if (shouldDismiss) {
+      closePanel();
+      return;
+    }
+
+    const fromTransform = panel.style.transform;
+    panel.style.transform = "";
+    panel.style.transformOrigin = "";
+    if (backdropRef.current) backdropRef.current.style.opacity = "";
+    if (fromTransform && continuousMotionAllowed()) {
+      panel.animate(
+        [{ transform: fromTransform }, { transform: "translate3d(0, 0, 0) scale(1)" }],
+        { duration: 240, easing: CONTINUITY_EASE },
+      );
+    }
+  };
+
+  const launcherButton = showLauncher ? (
+    <Button
+      ref={launcherRef}
+      type="button"
+      onClick={(e) => openPanel(e.currentTarget)}
+      size="icon"
+      aria-label={t("打开 AI 助手", "Open AI Assistant")}
+      aria-hidden={isOpen || undefined}
+      tabIndex={isOpen ? -1 : undefined}
+      className={`ai-assistant-fab fixed bottom-20 right-4 md:bottom-6 md:right-6 z-50 transition-opacity duration-150 ${
+        isOpen ? "opacity-0 pointer-events-none" : "opacity-100"
+      }`}
+    >
+      <Bot className="h-5 w-5" />
+    </Button>
+  ) : null;
 
   if (!isOpen) {
-    if (!showLauncher) return null;
-    return (
-      <Button
-        onClick={() => setIsOpen(true)}
-        size="icon"
-        aria-label={t("打开 AI 助手", "Open AI Assistant")}
-        className="ai-assistant-fab fixed bottom-20 right-4 md:bottom-6 md:right-6 z-50"
-      >
-        <Bot className="h-5 w-5" />
-      </Button>
-    );
+    return launcherButton;
   }
 
   return (
     <>
+      {launcherButton}
       {/* 遮罩：点击外部关闭 */}
       <div
-        className="fixed inset-0 z-50 bg-black/40 backdrop-blur-[2px]"
-        onClick={() => setIsOpen(false)}
+        ref={backdropRef}
+        className="fixed inset-0 z-50 bg-black/35 animate-fade-in"
+        onClick={closePanel}
       />
-      {/* 居中弹窗 */}
+      {/* 居中面板（无静态 transform，便于从触发按钮连续形变展开与手势下拉） */}
       <div
         ref={dialogRef}
-        className="fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-50 w-[720px] max-w-[calc(100vw-2rem)] h-[800px] max-h-[calc(100vh-4rem)] bg-card border border-border rounded-xl shadow-[var(--shadow-overlay)] flex flex-col overflow-hidden animate-pop-in"
+        className="fixed inset-0 m-auto z-50 w-[720px] max-w-[calc(100vw-2rem)] h-[800px] max-h-[calc(100dvh-4rem)] bg-card border border-border rounded-xl shadow-[var(--shadow-overlay)] flex flex-col overflow-hidden"
         onClick={(e) => e.stopPropagation()}
         role="dialog"
         aria-modal="true"
         aria-label={t("AI 助手", "AI Assistant")}
       >
       {/* Header */}
-      <div className="flex items-center justify-between px-4 py-3 border-b border-border bg-card shrink-0">
+      <div
+        data-continuity-content
+        className="flex items-center justify-between px-4 py-3 border-b border-border bg-card shrink-0 touch-none md:touch-auto select-none"
+        onPointerDown={handleHeaderPointerDown}
+        onPointerMove={handleHeaderPointerMove}
+        onPointerUp={(e) => finishHeaderDrag(e, false)}
+        onPointerCancel={(e) => finishHeaderDrag(e, true)}
+      >
         <div className="flex items-center gap-2">
           <Bot className="h-5 w-5 text-primary" />
           <span className="font-medium text-sm text-foreground">{t("AI 助手", "AI Assistant")}</span>
@@ -979,14 +1197,14 @@ export function AIChatPanel({ initialOpen = false, showLauncher = true }: { init
           <Button variant="ghost" size="icon" disabled={loading} className="h-7 w-7 text-muted-foreground hover:text-foreground hover:bg-muted" onClick={startNewSession} aria-label={t("新对话", "New chat")} title={t("新对话", "New chat")}>
             <Plus className="h-4 w-4" />
           </Button>
-          <Button variant="ghost" size="icon" className="h-7 w-7 text-muted-foreground hover:text-foreground hover:bg-muted" onClick={() => setIsOpen(false)} aria-label={t("关闭", "Close")}>
+          <Button variant="ghost" size="icon" className="h-7 w-7 text-muted-foreground hover:text-foreground hover:bg-muted" onClick={closePanel} aria-label={t("关闭", "Close")}>
             <X className="h-4 w-4" />
           </Button>
         </div>
       </div>
 
       {showHistory ? (
-        <div className="flex-1 overflow-y-auto p-3 space-y-1">
+        <div data-continuity-content className="flex-1 overflow-y-auto p-3 space-y-1 continuity-slide-right">
           <Paragraph className="text-xs text-muted-foreground mb-2">{lang === "zh" ? `最近 ${sessions.length} 个会话` : `${sessions.length} recent sessions`}</Paragraph>
           {sessions.map((s: any) => (
             <div
@@ -1023,80 +1241,74 @@ export function AIChatPanel({ initialOpen = false, showLauncher = true }: { init
           {sessions.length === 0 && <Paragraph className="text-sm text-muted-foreground text-center py-4">{t("暂无历史会话", "No history")}</Paragraph>}
         </div>
       ) : (
-        <>
-          {/* Messages */}
-          <div ref={scrollRef} className="flex-1 overflow-y-auto p-3 space-y-3">
-            {messages.length === 0 && (
-              <div className="text-center text-muted-foreground text-sm py-8 space-y-2">
+        <div data-continuity-content className="flex-1 min-h-0 flex flex-col continuity-slide-left">
+          <CirrusChatThread
+            pendingReply={pendingReply}
+            busy={loading}
+            lang={lang}
+            t={t}
+            onAction={handleThreadAction}
+            empty={
+              <div className="text-center text-white text-sm py-8 space-y-2">
                 <Bot className="h-10 w-10 mx-auto opacity-30" />
                 <Paragraph>{t("试试说：", "Try saying:")}</Paragraph>
                 <div className="space-y-1 text-xs">
-                  <Paragraph className="bg-muted rounded-lg px-3 py-1.5 font-normal">"午饭吃了拉面，花了30元，大概600卡"</Paragraph>
-                  <Paragraph className="bg-muted rounded-lg px-3 py-1.5 font-normal">"明天下午3点开会，大概1小时"</Paragraph>
-                  <Paragraph className="bg-muted rounded-lg px-3 py-1.5 flex items-center justify-center gap-1.5 font-normal"><Camera className="h-4 w-4 shrink-0" />{t("拍小票自动识别记账", "Snap receipt for auto-expense")}</Paragraph>
+                  <Paragraph className="cirrus-example rounded-lg px-3 py-1.5 font-normal">"午饭吃了拉面，花了30元，大概600卡"</Paragraph>
+                  <Paragraph className="cirrus-example rounded-lg px-3 py-1.5 font-normal">"明天下午3点开会，大概1小时"</Paragraph>
+                  <Paragraph className="cirrus-example rounded-lg px-3 py-1.5 flex items-center justify-center gap-1.5 font-normal"><Camera className="h-4 w-4 shrink-0" />{t("拍小票自动识别记账", "Snap receipt for auto-expense")}</Paragraph>
                 </div>
               </div>
-            )}
-            {messages.map((msg, i) => (
-              <div key={i} className={`flex animate-stream-in ${msg.role === "user" ? "justify-end" : "justify-start"}`}>
-                <div
-                  className={`max-w-[85%] rounded-lg px-3 py-2 text-sm whitespace-pre-wrap transition-colors ${
-                    msg.role === "user"
-                      ? "bg-primary text-primary-foreground"
-                      : "bg-muted text-foreground"
-                  }`}
-                >
-                  {msg.imageUrls && msg.imageUrls.length > 0 && (
-                    <div className="flex gap-1 mb-1 flex-wrap">
-                      {msg.imageUrls.map((url, idx) => (
-                        <img key={idx} src={url} alt="上传图片" className="h-16 w-16 object-cover rounded" />
-                      ))}
-                    </div>
-                  )}
-                  {sanitizeAssistantContent(msg.content)}
-                  {msg.status === "executed" && (
-                    <div className="flex items-center gap-1 mt-1 text-xs opacity-70">
-                      <Check className="h-3 w-3" /> {t("已执行", "Executed")}
-                    </div>
-                  )}
-                  {msg.status === "error" && (
-                    <div className="flex items-center gap-1 mt-1 text-xs opacity-70">
-                      <AlertCircle className="h-3 w-3" /> {t("部分失败", "Partial failure")}
-                    </div>
-                  )}
-                  {msg.status === "preview" && (
-                    <div className="mt-2 flex gap-2">
-                      <Button size="sm" className="h-7 text-xs bg-accent hover:bg-accent/90 text-accent-foreground" onClick={() => handleConfirmExecute(i)} disabled={loading}>
-                        <Check className="h-3 w-3 mr-1" /> {t("确认执行", "Confirm")}
-                      </Button>
-                      <Button variant="ghost" size="sm" className="h-7 text-xs text-muted-foreground hover:bg-muted" onClick={() => {
-                        setMessages(prev => prev.map((m, idx) => idx === i ? { ...m, status: undefined, content: m.content + `\n\n${t("已取消", "Cancelled")}` } : m));
-                      }}>
-                        {t("取消", "Cancel")}
-                      </Button>
-                    </div>
-                  )}
-                </div>
-              </div>
-            ))}
-            {loading && (
-              <div className="flex justify-start animate-stream-in">
-                <div className="bg-muted rounded-lg px-3 py-2.5 flex items-end gap-[3px] h-8">
-                  {[0, 1, 2].map((b) => (
-                    <span
-                      key={b}
-                      className="w-[3px] rounded-full bg-primary animate-eq-bounce"
-                      style={{ height: "100%", transformOrigin: "bottom", animationDelay: `${b * 0.15}s` }}
-                    />
-                  ))}
-                </div>
-              </div>
-            )}
-          </div>
+            }
+            messages={messages.flatMap((msg, index) => {
+              const id = messageId(msg);
+              if (hiddenMessages.has(id)) return [];
+              return [{
+                id,
+                role: msg.role,
+                text: sanitizeAssistantContent(msg.content),
+                canRegenerate: firstPromptIndex >= 0 && firstPromptIndex <= index,
+                before: Boolean(msg.imageUrls?.length) && (
+                  <div className="flex gap-1 mb-1 flex-wrap">
+                    {msg.imageUrls?.map((url, idx) => (
+                      <img key={idx} src={url} alt="上传图片" className="h-16 w-16 object-cover rounded" />
+                    ))}
+                  </div>
+                ),
+                after: (
+                  <>
+                    {msg.status === "executed" && (
+                      <div className="flex items-center gap-1 mt-1 text-xs opacity-70">
+                        <Check className="h-3 w-3" /> {t("已执行", "Executed")}
+                      </div>
+                    )}
+                    {msg.status === "error" && (
+                      <div className="flex items-center gap-1 mt-1 text-xs opacity-70">
+                        <AlertCircle className="h-3 w-3" /> {t("部分失败", "Partial failure")}
+                      </div>
+                    )}
+                    {msg.status === "preview" && (
+                      <div className="mt-2 flex flex-wrap gap-2">
+                        <Button size="sm" className="h-7 text-xs bg-accent hover:bg-accent/90 text-accent-foreground" onClick={() => handleConfirmExecute(index)} disabled={loading}>
+                          <Check className="h-3 w-3 mr-1" /> {t("确认执行", "Confirm")}
+                        </Button>
+                        <Button variant="ghost" size="sm" className="h-7 text-xs text-white/80 hover:bg-white/15 hover:text-white" disabled={loading} onClick={() => {
+                          setMessages((previous) => previous.map((entry) => entry === msg
+                            ? reviseMessage(entry, { status: undefined, content: entry.content + `\n\n${t("已取消", "Cancelled")}` })
+                            : entry));
+                        }}>
+                          {t("取消", "Cancel")}
+                        </Button>
+                      </div>
+                    )}
+                  </>
+                ),
+              }];
+            })}
+          />
 
           {/* Undo bar */}
           {recentlyCreatedIds.length > 0 && (
-            <div className="px-3 py-2 border-t border-border bg-muted flex items-center justify-between">
+            <div className="px-3 py-2 border-t border-border bg-muted flex items-center justify-between continuity-slide-up">
               <span className="text-xs text-muted-foreground">{t("刚刚执行了操作", "Operation just executed")}</span>
               <Button size="sm" variant="secondary" className="h-7 text-xs bg-background border border-border text-foreground hover:bg-muted" onClick={handleUndo}>
                 <Undo2 className="h-3 w-3 mr-1" /> {t("撤销", "Undo")}
@@ -1106,7 +1318,7 @@ export function AIChatPanel({ initialOpen = false, showLauncher = true }: { init
 
           {/* Image previews */}
           {imagePreviews.length > 0 && (
-            <div className="px-3 py-1 border-t border-border flex gap-1 flex-wrap">
+            <div className="px-3 py-1 border-t border-border flex gap-1 flex-wrap continuity-slide-up">
               {imagePreviews.map((url, i) => (
                 <div key={i} className="relative">
                   <img src={url} alt="" className="h-12 w-12 object-cover rounded" />
@@ -1124,7 +1336,7 @@ export function AIChatPanel({ initialOpen = false, showLauncher = true }: { init
           )}
 
           {/* Input */}
-          <div className="p-3 border-t border-border shrink-0">
+          <div className="cirrus-compose p-3 border-t border-border shrink-0">
             <div className="flex gap-2 items-end">
               <input
                 ref={fileInputRef}
@@ -1161,7 +1373,7 @@ export function AIChatPanel({ initialOpen = false, showLauncher = true }: { init
                   }
                 }}
                 placeholder={t("描述你要记录的内容...（可粘贴图片）", "Describe what to record... (paste images)")}
-                className="flex-1 text-sm min-h-[36px] max-h-[200px] resize-y py-2 overflow-y-auto border-border focus-visible:ring-primary/20"
+                className="cirrus-input flex-1 text-sm min-h-[36px] max-h-[200px] resize-y py-2 overflow-y-auto border-border focus-visible:ring-primary/20"
                 rows={1}
                 disabled={loading}
                 aria-label={t("消息输入", "Message input")}
@@ -1170,7 +1382,7 @@ export function AIChatPanel({ initialOpen = false, showLauncher = true }: { init
                 type="button"
                 size="icon"
                 disabled={loading || (!input.trim() && imageFiles.length === 0)}
-                className="shrink-0 bg-primary hover:bg-primary/90 text-primary-foreground"
+                className="cirrus-send shrink-0"
                 onClick={handleSend}
                 aria-label={t("发送", "Send")}
               >
@@ -1178,7 +1390,7 @@ export function AIChatPanel({ initialOpen = false, showLauncher = true }: { init
               </Button>
             </div>
           </div>
-        </>
+        </div>
       )}
       </div>
     </>

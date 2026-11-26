@@ -19,7 +19,7 @@ export function installQuietEscFocus() {
     "keydown",
     (e) => {
       if (e.key !== "Escape") return;
-      const restoresFocus = e.target instanceof Element && e.target.closest("dialog[data-restore-dialog-focus]");
+      const restoresFocus = e.target instanceof Element && e.target.closest("[data-restore-dialog-focus]");
       armedUntil = restoresFocus ? 0 : Date.now() + 200;
     },
     true

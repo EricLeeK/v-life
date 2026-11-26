@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AIChatPanel } from "./AIChatPanel";
 
@@ -149,5 +149,52 @@ describe("AI chat interaction safety", () => {
       history.resolve({ data: [{ role: "assistant", content: "Older reply", images: null, actions: null }], error: null });
     });
     expect(await screen.findByText("Older reply")).toBeInTheDocument();
+  });
+
+  it("joins neighboring bubbles after a local deletion and restores the saved transcript on reload", async () => {
+    api.loadMessages.mockResolvedValue({ data: [
+      { role: "user", content: "First question" },
+      { role: "assistant", content: "Middle reply" },
+      { role: "user", content: "Another question" },
+    ] });
+    renderChat();
+    fireEvent.click(screen.getByRole("button", { name: "History" }));
+    fireEvent.click(screen.getByRole("button", { name: "Older conversation" }));
+    const middle = await screen.findByText("Middle reply");
+    const first = screen.getByText("First question").closest("[data-chat-group]");
+    expect(first).toHaveAttribute("data-chat-group", "single");
+    fireEvent.contextMenu(middle);
+    fireEvent.click(within(screen.getByRole("group", { name: "Message actions" })).getByRole("button", { name: "Delete" }));
+    expect(screen.queryByText("Middle reply")).not.toBeInTheDocument();
+    expect(screen.getByText("First question").closest("[data-chat-group]")).toBe(first);
+    expect(first).toHaveAttribute("data-chat-group", "first");
+    expect(screen.getByText("Another question").closest("[data-chat-group]")).toHaveAttribute("data-chat-group", "last");
+    fireEvent.click(screen.getByRole("button", { name: "History" }));
+    fireEvent.click(screen.getByRole("button", { name: "Older conversation" }));
+    expect(await screen.findByText("Middle reply")).toBeInTheDocument();
+  });
+
+  it("regenerates using the selected reply's preceding context", async () => {
+    api.loadMessages.mockResolvedValue({ data: [
+      { role: "user", content: "First question" },
+      { role: "assistant", content: "First reply" },
+      { role: "user", content: "Later question" },
+    ] });
+    const reply = deferred<{ data: { result: { summary: string } }; error: null }>();
+    api.invoke.mockReturnValue(reply.promise);
+    renderChat();
+    fireEvent.click(screen.getByRole("button", { name: "History" }));
+    fireEvent.click(screen.getByRole("button", { name: "Older conversation" }));
+    fireEvent.contextMenu(await screen.findByText("First reply"));
+    fireEvent.click(screen.getByRole("button", { name: "Regenerate" }));
+    expect(await screen.findByRole("status", { name: "AI is typing" })).toBeInTheDocument();
+    expect(api.invoke).toHaveBeenCalledWith("ai-chat", { body: {
+      session_id: "older",
+      messages: [{ role: "user", content: "First question" }],
+    } });
+    await act(async () => { reply.resolve({ data: { result: { summary: "New reply" } }, error: null }); });
+    expect(await screen.findByText("New reply")).toBeInTheDocument();
+    expect(screen.getByText("Later question")).toBeInTheDocument();
+    expect(screen.queryByRole("status", { name: "AI is typing" })).not.toBeInTheDocument();
   });
 });
