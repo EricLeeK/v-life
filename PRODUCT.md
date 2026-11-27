@@ -1,4 +1,3 @@
-<!-- impeccable:product-schema 1 -->
 # V-Life
 
 ## Platform
@@ -17,7 +16,7 @@ web
 复用现有 React、Supabase、MCP 和 Agent API。任务按完成时间归日并去重，未知事实不推断。图片使用用户自带的 Grsai、OpenAI 或 Gemini API 配置；预设风格由用户维护。
 
 ## Brand Commitments
-延续 Warm Desk Ledger 的暖纸色、墨色、细栏线与双语界面。日报库先展示折叠报纸侧脊，从原位飞出展开为覆盖整个应用的沉浸阅读面，返回收回原位；阅读面采用真实报纸的模块分栏。
+应用提供双语界面。日报库先展示折叠报纸侧脊，从原位飞出展开为覆盖整个应用的沉浸阅读面，返回收回原位；阅读面采用真实报纸的模块分栏。
 
 ## Product Principles
 - 数据汇总本身即可成立，AI 不是使用前提。
