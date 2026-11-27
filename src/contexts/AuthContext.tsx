@@ -8,6 +8,8 @@ interface AuthContextType {
   user: User | null;
   session: Session | null;
   loading: boolean;
+  recoveryUserId: string | null;
+  finishRecovery: () => void;
   signOut: () => Promise<void>;
 }
 
@@ -15,8 +17,18 @@ const AuthContext = createContext<AuthContextType>({
   user: null,
   session: null,
   loading: true,
+  recoveryUserId: null,
+  finishRecovery: () => {},
   signOut: async () => {},
 });
+
+// The SDK processes the email callback on startup, before React may mount the route.
+let initialRecoveryUserId: string | null = null;
+let earlyRecovery = typeof window !== "undefined" && window.location.pathname === "/reset-password"
+  ? supabase.auth.onAuthStateChange((event, session) => {
+      if (event === "PASSWORD_RECOVERY") initialRecoveryUserId = session?.user.id ?? null;
+    }).data.subscription
+  : null;
 
 export const useAuth = () => useContext(AuthContext);
 
@@ -35,6 +47,7 @@ export function AuthProvider({ children, fallback = null }: { children: ReactNod
   const { isDemo } = useDemoMode();
   const [user, setUser] = useState<User | null>(null);
   const [session, setSession] = useState<Session | null>(null);
+  const [recoveryUserId, setRecoveryUserId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -47,11 +60,21 @@ export function AuthProvider({ children, fallback = null }: { children: ReactNod
       setLoading(false);
     };
     const { data: { subscription } } = supabase.auth.onAuthStateChange(
-      (_event, session) => {
+      (event, session) => {
+        if (!active) return;
+        if (event === "PASSWORD_RECOVERY") setRecoveryUserId(session?.user.id ?? null);
+        else setRecoveryUserId(current => current === session?.user.id ? current : null);
         receivedAuthEvent = true;
         applySession(session);
       }
     );
+
+    if (earlyRecovery) {
+      setRecoveryUserId(initialRecoveryUserId);
+      earlyRecovery.unsubscribe();
+      earlyRecovery = null;
+      initialRecoveryUserId = null;
+    }
 
     supabase.auth.getSession().then(({ data: { session } }) => {
       if (!receivedAuthEvent) applySession(session);
@@ -68,7 +91,7 @@ export function AuthProvider({ children, fallback = null }: { children: ReactNod
   };
 
   return (
-    <AuthContext.Provider value={{ user, session, loading, signOut }}>
+    <AuthContext.Provider value={{ user, session, loading, signOut, recoveryUserId, finishRecovery: () => setRecoveryUserId(null) }}>
       {(isDemo || !loading) ? (
         <PrivateDataScope key={`${isDemo ? "demo" : "account"}:${user?.id ?? "anonymous"}`}>
           {children}

@@ -78,6 +78,21 @@ describe("authenticated data lifecycle", () => {
     expect(screen.getByLabelText("private draft")).toBeInTheDocument();
   });
 
+  it("retains a verified recovery event for the reset route and clears it on account change", async () => {
+    function RecoveryProbe() {
+      const { recoveryUserId } = useAuth();
+      return <p>{recoveryUserId ?? "no recovery"}</p>;
+    }
+    mount(<RecoveryProbe />);
+    await screen.findByText("no recovery");
+    act(() => notifyAuth("PASSWORD_RECOVERY", sessionFor("A")));
+    expect(screen.getByText("A")).toBeVisible();
+    act(() => notifyAuth("INITIAL_SESSION", sessionFor("A")));
+    expect(screen.getByText("A")).toBeVisible();
+    act(() => notifyAuth("SIGNED_IN", sessionFor("B")));
+    expect(screen.getByText("no recovery")).toBeVisible();
+  });
+
   it("isolates late mutation callbacks from the new account cache", async () => {
     const view = mount(<Probe />);
     await screen.findByText("A");

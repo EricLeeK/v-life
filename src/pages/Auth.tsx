@@ -29,11 +29,11 @@ export default function AuthPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
-  const [showForgot, setShowForgot] = useState(false);
+  const [showForgot, setShowForgot] = useState(() => new URLSearchParams(window.location.search).get("mode") === "recover");
 
   useEffect(() => {
-    if (user) navigate(safeConsentReturnTo(new URLSearchParams(window.location.search).get("returnTo")), { replace: true });
-  }, [user, navigate]);
+    if (user && !showForgot) navigate(safeConsentReturnTo(new URLSearchParams(window.location.search).get("returnTo")), { replace: true });
+  }, [user, navigate, showForgot]);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -106,9 +106,9 @@ export default function AuthPage() {
     <div className="min-h-screen flex items-center justify-center bg-background p-4">
       <Card className="w-full max-w-sm border-border shadow-none">
         <CardHeader>
-          <div className="flex items-center justify-center gap-2 mb-2">
-            <img src="/v-life-icon.svg" alt="V-Life" className="h-10 w-10 rounded-lg" />
-            <span className="text-xl font-semibold text-foreground">V-Life</span>
+          <div className="flex flex-col items-center justify-center gap-2 mb-2">
+            <img src="/v-life-logo.webp" alt="V-Life" className="h-20 w-20 object-contain" />
+            <span className="text-xl font-semibold text-foreground tracking-tight">V-Life</span>
           </div>
         </CardHeader>
         <CardContent>
