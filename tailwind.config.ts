@@ -1,4 +1,5 @@
 import type { Config } from "tailwindcss";
+import plugin from "tailwindcss/plugin";
 
 export default {
   darkMode: ["class"],
@@ -94,10 +95,29 @@ export default {
         md: "calc(var(--radius) - 2px)",
         sm: "calc(var(--radius) - 4px)",
       },
-      /* Beautiful UI 动效曲线 —— 注册为一等 token，避免 ease-[var()] 不生成 */
+      /* 动效曲线与时长：值在 index.css 的 --ease-* / --duration-*，这里只做映射 */
       transitionTimingFunction: {
-        "out-strong": "cubic-bezier(0.23, 1, 0.32, 1)",
-        link: "cubic-bezier(0.16, 1, 0.3, 1)",
+        DEFAULT: "var(--ease-out)",
+        linear: "linear",
+        in: "var(--ease-in)",
+        out: "var(--ease-out)",
+        "in-out": "var(--ease-in-out)",
+        "out-strong": "var(--ease-out-strong)",
+        overshoot: "var(--ease-overshoot)",
+        spring: "var(--ease-spring)",
+      },
+      transitionDuration: {
+        press: "var(--duration-press)",
+        sm: "var(--duration-sm)",
+        "sm-exit": "var(--duration-sm-exit)",
+        md: "var(--duration-md)",
+        "md-exit": "var(--duration-md-exit)",
+        lg: "var(--duration-lg)",
+        "lg-exit": "var(--duration-lg-exit)",
+      },
+      /* animate-in / animate-out 未写 duration-* 时：入场 sm，退场 sm-exit */
+      animationDuration: {
+        DEFAULT: "var(--tw-animate-duration, var(--duration-sm))",
       },
       keyframes: {
         "accordion-down": {
@@ -144,13 +164,12 @@ export default {
         },
       },
       animation: {
-        "accordion-down": "accordion-down 0.2s ease-out",
-        "accordion-up": "accordion-up 0.2s ease-out",
-        /* durations + easings 对齐参考站（--ease-* 见 index.css） */
-        "fade-up": "fade-up 0.4s var(--ease-out-strong) both",
-        "fade-in": "fade-in 0.3s ease both",
-        "pop-in": "pop-in 0.3s var(--ease-out-strong) both",
-        "stream-in": "stream-in 0.3s ease both",
+        "accordion-down": "accordion-down var(--duration-sm) var(--ease-out)",
+        "accordion-up": "accordion-up var(--duration-sm-exit) var(--ease-in)",
+        "fade-up": "fade-up var(--duration-md) var(--ease-out) both",
+        "fade-in": "fade-in var(--duration-sm) var(--ease-out) both",
+        "pop-in": "pop-in var(--duration-sm) var(--ease-out) both",
+        "stream-in": "stream-in var(--duration-sm) var(--ease-out) both",
         "caret-blink": "caret-blink 1s step-end infinite",
         "eq-bounce": "eq-bounce 1s ease-in-out infinite",
         "shimmer-text": "shimmer-text 2s linear infinite",
@@ -158,5 +177,30 @@ export default {
       },
     },
   },
-  plugins: [require("tailwindcss-animate")],
+  plugins: [
+    require("tailwindcss-animate"),
+    /* tailwindcss-animate 不设曲线（落到 CSS 默认 ease）：入场一律 ease-out，退场一律 ease-in */
+    plugin(({ addUtilities }) => {
+      addUtilities({
+        ".animate-in": {
+          "--tw-animate-duration": "var(--duration-sm)",
+          animationTimingFunction: "var(--ease-out)",
+        },
+        ".animate-out": {
+          "--tw-animate-duration": "var(--duration-sm-exit)",
+          animationTimingFunction: "var(--ease-in)",
+        },
+        "@media (prefers-reduced-motion: reduce)": {
+          ".animate-in, .animate-out": {
+            "--tw-enter-scale": "1 !important",
+            "--tw-exit-scale": "1 !important",
+            "--tw-enter-translate-x": "0 !important",
+            "--tw-enter-translate-y": "0 !important",
+            "--tw-exit-translate-x": "0 !important",
+            "--tw-exit-translate-y": "0 !important",
+          },
+        },
+      });
+    }),
+  ],
 } satisfies Config;

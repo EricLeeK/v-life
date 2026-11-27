@@ -1,14 +1,13 @@
 /* Paper surfaces, precise selection, and quiet pressure feedback. */
 .paper-button {
-  transition: background-color 160ms var(--ease-out), color 160ms var(--ease-out), border-color 160ms var(--ease-out), box-shadow 160ms var(--ease-out), transform 160ms var(--ease-out-strong);
+  transition: background-color var(--duration-press) var(--ease-out), color var(--duration-press) var(--ease-out), border-color var(--duration-press) var(--ease-out), box-shadow var(--duration-press) var(--ease-out), transform var(--duration-press) var(--ease-out);
   -webkit-tap-highlight-color: transparent;
 }
 .paper-button:active:not(:disabled):not([aria-disabled="true"]) {
   transform: translateY(1px) scale(.985);
-  transition-duration: 80ms;
 }
 .paper-tabs { box-shadow: inset 0 1px 2px hsl(var(--card-foreground) / .035); }
-.paper-tab { transition: color 160ms var(--ease-out); }
+.paper-tab { transition: color var(--duration-press) var(--ease-out); }
 .paper-tab:hover:not([data-state="active"]):not(:disabled) { color: hsl(var(--card-foreground)); }
 .paper-tab-surface {
   background: hsl(var(--card));
@@ -17,7 +16,7 @@
 .paper-switch {
   position: relative;
   box-shadow: inset 0 1px 2px hsl(var(--card-foreground) / .1);
-  transition: background-color 160ms var(--ease-out);
+  transition: background-color var(--duration-sm) var(--ease-out);
 }
 .paper-switch::before, .paper-checkbox::before {
   content: "";
@@ -27,7 +26,7 @@
 .paper-switch-thumb { box-shadow: 0 1px 3px hsl(var(--card-foreground) / .2), 0 0 0 1px hsl(var(--card-foreground) / .045); }
 .paper-checkbox {
   position: relative;
-  transition: background-color 160ms var(--ease-out), border-color 160ms var(--ease-out), box-shadow 160ms var(--ease-out), transform 120ms var(--ease-out-strong);
+  transition: background-color var(--duration-press) var(--ease-out), border-color var(--duration-press) var(--ease-out), box-shadow var(--duration-press) var(--ease-out), transform var(--duration-press) var(--ease-out);
 }
 .paper-checkbox::before { inset: -8px; }
 .paper-checkbox:hover:not(:disabled) { border-color: hsl(var(--card-foreground) / .5); }
@@ -36,18 +35,18 @@
   stroke-dasharray: 1;
   stroke-dashoffset: 1;
   opacity: 0;
-  transition: stroke-dashoffset 200ms var(--ease-out-strong), opacity 100ms var(--ease-out);
+  transition: stroke-dashoffset var(--duration-sm) var(--ease-out-strong), opacity var(--duration-press) var(--ease-out);
 }
 .paper-checkbox[data-state="checked"] .paper-check-mark { stroke-dashoffset: 0; opacity: 1; }
-.paper-check-mixed { opacity: 0; transition: opacity 120ms var(--ease-out); }
+.paper-check-mixed { opacity: 0; transition: opacity var(--duration-press) var(--ease-out); }
 .paper-checkbox[data-state="indeterminate"] .paper-check-mixed { opacity: 1; }
 .paper-select-trigger, .native-select {
   box-shadow: 0 1px 2px hsl(var(--card-foreground) / .025);
-  transition: border-color 160ms var(--ease-out), box-shadow 160ms var(--ease-out), background-color 160ms var(--ease-out);
+  transition: border-color var(--duration-press) var(--ease-out), box-shadow var(--duration-press) var(--ease-out), background-color var(--duration-press) var(--ease-out);
 }
 .paper-input {
   box-shadow: 0 1px 2px hsl(var(--card-foreground) / .025);
-  transition: border-color 160ms var(--ease-out), box-shadow 160ms var(--ease-out), background-color 160ms var(--ease-out);
+  transition: border-color var(--duration-press) var(--ease-out), box-shadow var(--duration-press) var(--ease-out), background-color var(--duration-press) var(--ease-out);
 }
 .paper-input:hover:not(:disabled):not(:focus-visible) { border-color: hsl(var(--card-foreground) / .28); }
 .paper-input[aria-invalid="true"] { border-color: hsl(var(--destructive)); }
@@ -61,16 +60,16 @@
 .arc-runtime .paper-input[aria-invalid="true"] { border-color: hsl(var(--destructive)); }
 .paper-select-trigger:hover:not(:disabled), .paper-select-trigger[data-state="open"],
 .native-select:hover:not(:disabled) { border-color: hsl(var(--card-foreground) / .28); }
-.paper-select-chevron { transition: transform 240ms var(--ease-out-strong); }
+.paper-select-chevron { transition: transform var(--duration-sm) var(--ease-out-strong); }
 .paper-select-trigger[data-state="open"] .paper-select-chevron { transform: rotate(180deg); }
 .paper-select-panel {
   transform-origin: var(--radix-select-content-transform-origin);
   box-shadow: 0 12px 32px -8px hsl(var(--card-foreground) / .16), 0 3px 8px hsl(var(--card-foreground) / .06);
   max-height: min(24rem, var(--radix-select-content-available-height));
 }
-.paper-select-panel[data-state="open"] { animation: paper-menu-in 240ms var(--ease-out-strong); }
-.paper-select-panel[data-state="closed"] { animation: paper-menu-out 140ms var(--ease-out); }
-.paper-select-item { transition: background-color 100ms var(--ease-out), color 100ms var(--ease-out); }
+.paper-select-panel[data-state="open"] { animation: paper-menu-in var(--duration-sm) var(--ease-out); }
+.paper-select-panel[data-state="closed"] { animation: paper-menu-out var(--duration-sm-exit) var(--ease-in); }
+.paper-select-item { transition: background-color var(--duration-press) var(--ease-out), color var(--duration-press) var(--ease-out); }
 .paper-select-item[data-state="checked"] { font-weight: 600; }
 .paper-select-item[data-highlighted] { background: hsl(var(--muted)); }
 .mobile-nav-surface { box-shadow: inset 0 0 0 1px hsl(var(--card-foreground) / .04); }

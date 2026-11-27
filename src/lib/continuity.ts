@@ -1,4 +1,5 @@
 import { useCallback, useLayoutEffect, useRef, type Ref, type RefObject } from "react";
+import { cssCurve, curve } from "@/lib/motion-tokens";
 
 export interface ContinuityRect {
   left: number;
@@ -58,13 +59,8 @@ interface ContinuityGlobalState {
   ghosts: Map<string, ActiveGhost>;
   openFlights: WeakMap<HTMLElement, OpenFlight>;
   travel: Map<string, TravelCapture>;
-  stepBack: { cleanup: (() => void) | null };
+  stepBack: { cleanup: (() => void) | null; tokens: Set<symbol>; manual: boolean };
 }
-
-/** Fast start and long settle for open/close morphs. */
-export const CONTINUITY_EASE = "cubic-bezier(0.32, 0.72, 0, 1)";
-/** Balanced curve for elements moving within a screen. */
-export const IN_SCREEN_EASE = "cubic-bezier(0.65, 0, 0.35, 1)";
 
 const STATE_KEY = Symbol.for("vlife.continuityState.v2");
 
@@ -79,7 +75,7 @@ function getState(): ContinuityGlobalState {
       ghosts: new Map(),
       openFlights: new WeakMap(),
       travel: new Map(),
-      stepBack: { cleanup: null },
+      stepBack: { cleanup: null, tokens: new Set(), manual: false },
     };
   }
   return g[STATE_KEY]!;
@@ -122,8 +118,8 @@ export function continuityDurationMs(kind: ContinuityKind, modality?: InputModal
   const phone = isPhoneViewport();
   const mode = modality ?? getState().modality;
   const base = phone
-    ? { fullscreen: 520, panel: 400, menu: 360, indicator: 410, inScreen: 300 }[kind]
-    : { fullscreen: 340, panel: 265, menu: 225, indicator: 270, inScreen: 220 }[kind];
+    ? { fullscreen: 460, panel: 400, menu: 300, indicator: 300, inScreen: 300 }[kind]
+    : { fullscreen: 400, panel: 265, menu: 225, indicator: 270, inScreen: 220 }[kind];
   return !phone && mode === "keyboard" ? Math.round(base * 0.78) : base;
 }
 
@@ -198,9 +194,18 @@ export function cubicBezier(x1: number, y1: number, x2: number, y2: number): (t:
   };
 }
 
-const easeContinuity = cubicBezier(0.32, 0.72, 0, 1);
+interface Curve {
+  at: (t: number) => number;
+  css: string;
+}
+/** A surface growing out of its control is an entrance; shrinking back into it is an exit. */
+const OPEN: Curve = { at: cubicBezier(...curve.out), css: cssCurve.out };
+const CLOSE: Curve = { at: cubicBezier(...curve.in), css: cssCurve.in };
+const easeInOut = cubicBezier(...curve.inOut);
 /** Enough samples that a piecewise-linear track is indistinguishable from the curve at 60–120 fps. */
 const MORPH_STEPS = 36;
+/** Keep the trigger's fill near its footprint so it doesn't colour the growing surface. */
+const SURFACE_FILL_HANDOFF = 0.12;
 
 interface BoxFrame {
   offset: number;
@@ -224,12 +229,13 @@ function bakeBoxFrames(
   to: ContinuityRect,
   fromRadius: number,
   toRadius: number,
+  ease: Curve,
   steps = MORPH_STEPS,
 ): BoxFrame[] {
   const frames: BoxFrame[] = [];
   for (let i = 0; i <= steps; i += 1) {
     const offset = i / steps;
-    const progress = easeContinuity(offset);
+    const progress = ease.at(offset);
     const width = lerp(from.width, to.width, progress);
     const height = lerp(from.height, to.height, progress);
     const sx = clamp(width / layout.width, 0.02, 8);
@@ -256,13 +262,13 @@ function bakeBoxFrames(
  * compositor. Corners (which cannot be composited) get their own animation, so a busy main
  * thread can never hold the movement back.
  */
-function playBox(element: HTMLElement, frames: BoxFrame[], duration: number, fill?: FillMode): Animation[] {
+function playBox(element: HTMLElement, frames: BoxFrame[], duration: number, easing: string, fill?: FillMode): Animation[] {
   const first = frames[0];
   const last = frames[frames.length - 1];
   return [
     element.animate([{ transform: first.transform }, { transform: last.transform }], {
       duration,
-      easing: CONTINUITY_EASE,
+      easing,
       fill,
     }),
     element.animate(
@@ -410,6 +416,48 @@ function cancelOpenFlight(element: HTMLElement): void {
   flight.restore();
 }
 
+/** Prime a stationary, hidden panel at idle. Play the same opening flight on demand if its geometry still matches. */
+export function prepareSurfaceOpen(panel: HTMLElement, trigger: HTMLElement, options: MorphSurfaceOpenOptions) {
+  if (!continuousMotionAllowed() || getState().ghosts.has(options.surfaceKey)) return;
+  const origin = snapshotOriginFromElement(trigger, "keyboard");
+  const target = rectOf(panel);
+  if (!origin || !target || !morphSurfaceOpen(panel, origin, { ...options, modality: "keyboard" })) return;
+  const flight = getState().openFlights.get(panel)!;
+  const theme = document.documentElement.className;
+  const duration = flight.path!.duration;
+  for (const animation of flight.animations) {
+    animation.pause();
+    animation.currentTime = 0;
+  }
+  let pending = true;
+  const discard = () => {
+    if (pending && getState().openFlights.get(panel) === flight) cancelOpenFlight(panel);
+    pending = false;
+  };
+  return {
+    discard,
+    play(modality: InputModality) {
+      const from = rectOf(trigger);
+      if (!pending || getState().openFlights.get(panel) !== flight || !continuousMotionAllowed() ||
+        !from || from.left !== origin.rect.left || from.top !== origin.rect.top ||
+        from.width !== origin.rect.width || from.height !== origin.rect.height ||
+        Math.abs(panel.offsetLeft - target.left) > 1 || Math.abs(panel.offsetTop - target.top) > 1 ||
+        Math.abs(panel.offsetWidth - target.width) > 1 || Math.abs(panel.offsetHeight - target.height) > 1 ||
+        theme !== document.documentElement.className) {
+        discard();
+        return false;
+      }
+      pending = false;
+      const rate = duration / continuityDurationMs(options.kind ?? "panel", modality);
+      for (const animation of flight.animations) {
+        animation.playbackRate = rate;
+        animation.play();
+      }
+      return true;
+    },
+  };
+}
+
 /** If a closing ghost with the same key is still in flight, consume its live box and remove it. */
 function takeInterruptedGhostRect(surfaceKey?: string): { rect: ContinuityRect; borderRadius: number } | null {
   if (!surfaceKey) return null;
@@ -487,6 +535,7 @@ function flyTitle(
   text: string,
   duration: number,
   hide: HTMLElement[],
+  easing: string,
 ): { animation: Animation; cleanup: () => void } | null {
   if (!text.trim()) return null;
   const fromStyle = window.getComputedStyle(from);
@@ -547,7 +596,7 @@ function flyTitle(
       { transform: "translate3d(0, 0, 0) scale(1)" },
       { transform: `translate3d(${dx.toFixed(2)}px, ${dy.toFixed(2)}px, 0) scale(${scale.toFixed(4)})` },
     ],
-    { duration, easing: CONTINUITY_EASE, fill: "forwards" },
+    { duration, easing, fill: "forwards" },
   );
   let done = false;
   const cleanup = () => {
@@ -620,7 +669,7 @@ export function morphSurfaceOpen(
   const interrupted = takeInterruptedGhostRect(options.surfaceKey);
 
   if (reducedCrossfadeAllowed()) {
-    const anim = element.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 150, easing: "linear" });
+    const anim = element.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 150, easing: cssCurve.out });
     const flight: OpenFlight = { animations: [anim], restore: () => undefined };
     getState().openFlights.set(element, flight);
     anim.finished.catch(() => undefined).finally(() => {
@@ -649,11 +698,12 @@ export function morphSurfaceOpen(
   }
 
   // Read everything first, then write: one layout pass for the whole flight.
-  const frames = bakeBoxFrames(target, fromRect, target, fromRadius, toRadius);
+  const frames = bakeBoxFrames(target, fromRect, target, fromRadius, toRadius, OPEN);
   const computed = window.getComputedStyle(element);
   const clipsAlready = ![computed.overflowX || "visible", computed.overflowY || "visible"].every((v) => v === "visible");
   const surfaceFill = solidColorOf(computed.backgroundColor);
   const originFill = interrupted ? null : (origin && "background" in origin ? origin.background ?? null : null);
+  const changesFill = originFill && surfaceFill && originFill !== surfaceFill;
   const positioned = computed.position && computed.position !== "static";
   const borderLeft = parseFloat(computed.borderLeftWidth) || 0;
   const borderTop = parseFloat(computed.borderTopWidth) || 0;
@@ -683,14 +733,14 @@ export function morphSurfaceOpen(
     styles.set(element, "box-shadow", skin.boxShadow);
   }
 
-  const animations: Animation[] = playBox(element, frames, duration);
+  const animations: Animation[] = playBox(element, frames, duration, OPEN.css);
 
-  if (originFill && surfaceFill && originFill !== surfaceFill) {
+  if (changesFill) {
     animations.push(
       element.animate(
         [
-          { backgroundColor: originFill, offset: 0 },
-          { backgroundColor: surfaceFill, offset: 0.36 },
+          { backgroundColor: originFill, offset: 0, easing: OPEN.css },
+          { backgroundColor: surfaceFill, offset: SURFACE_FILL_HANDOFF },
           { backgroundColor: surfaceFill, offset: 1 },
         ],
         { duration, easing: "linear" },
@@ -719,7 +769,7 @@ export function morphSurfaceOpen(
     );
   });
 
-  const title = titlePath ? flyTitle(titlePath, titlePath.from.textContent ?? "", duration, [titlePath.to]) : null;
+  const title = titlePath ? flyTitle(titlePath, titlePath.from.textContent ?? "", duration, [titlePath.to], OPEN.css) : null;
   if (title) {
     animations.push(title.animation);
     styles.add(title.cleanup);
@@ -732,12 +782,13 @@ export function morphSurfaceOpen(
     if (title) sourceGhost.querySelector<HTMLElement>(TITLE_SELECTOR)?.style.setProperty("visibility", "hidden");
     element.appendChild(sourceGhost);
     styles.add(() => sourceGhost.remove());
+    const fadeEnd = changesFill ? SURFACE_FILL_HANDOFF : title ? 0.2 : 0.3;
     animations.push(
       sourceGhost.animate(
         frames.map((frame) => ({
           offset: frame.offset,
           transform: counterScale(frame),
-          opacity: 1 - smoothRamp(frame.offset, 0, title ? 0.2 : 0.3),
+          opacity: 1 - smoothRamp(frame.offset, 0, fadeEnd),
         })),
         { duration, easing: "linear", fill: "forwards" },
       ),
@@ -762,7 +813,7 @@ export function morphSurfaceOpen(
 export function enterSurface(element: HTMLElement | null | undefined, kind: ContinuityKind = "panel"): void {
   if (!element || !hasWebAnimations()) return;
   if (prefersReducedMotionNow()) {
-    element.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 150, easing: "linear" });
+    element.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 150, easing: cssCurve.out });
     return;
   }
   element.animate(
@@ -770,7 +821,7 @@ export function enterSurface(element: HTMLElement | null | undefined, kind: Cont
       { opacity: 0, transform: "translate3d(0, 10px, 0) scale(0.96)" },
       { opacity: 1, transform: "translate3d(0, 0, 0) scale(1)" },
     ],
-    { duration: continuityDurationMs(kind), easing: CONTINUITY_EASE },
+    { duration: continuityDurationMs(kind), easing: cssCurve.out },
   );
 }
 
@@ -968,7 +1019,7 @@ export function morphSurfaceClose(
 
   if (prefersReducedMotionNow()) {
     const shell = spawnFlightShell(element, startRect, fromRadius, options.zIndex, caughtMidOpen);
-    flyShell(shell, [shell.host.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 150, easing: "linear", fill: "forwards" })]);
+    flyShell(shell, [shell.host.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 150, easing: cssCurve.in, fill: "forwards" })]);
     return;
   }
 
@@ -991,7 +1042,7 @@ export function morphSurfaceClose(
             { opacity: 1, transform: "translate3d(0, 0, 0) scale(1)" },
             { opacity: 0, transform: `translate3d(${(startRect.width * 0.015).toFixed(2)}px, ${(startRect.height * 0.015 + lift).toFixed(2)}px, 0) scale(0.97)` },
           ],
-          { duration: Math.round(continuityDurationMs("menu", options.modality) * 0.7), easing: "cubic-bezier(0.4, 0, 1, 1)", fill: "forwards" },
+          { duration: Math.round(continuityDurationMs("menu", options.modality) * 0.7), easing: cssCurve.in, fill: "forwards" },
         ),
       ],
       options.surfaceKey,
@@ -1001,10 +1052,10 @@ export function morphSurfaceClose(
 
   const toRadius = options.targetBorderRadius ?? 10;
   const duration = Math.round(continuityDurationMs(options.kind ?? "panel", options.modality) * 0.88);
-  const frames = bakeBoxFrames(startRect, startRect, toRect, fromRadius, toRadius);
+  const frames = bakeBoxFrames(startRect, startRect, toRect, fromRadius, toRadius, CLOSE);
   const animations: Animation[] = [];
 
-  animations.push(...playBox(shell.host, frames, duration, "forwards"));
+  animations.push(...playBox(shell.host, frames, duration, CLOSE.css, "forwards"));
   animations.push(
     shell.host.animate(
       [
@@ -1022,8 +1073,7 @@ export function morphSurfaceClose(
       shell.host.animate(
         [
           { backgroundColor: shell.fill, offset: 0 },
-          { backgroundColor: shell.fill, offset: 0.2 },
-          { backgroundColor: targetFill, offset: 0.62 },
+          { backgroundColor: shell.fill, offset: 1 - SURFACE_FILL_HANDOFF, easing: CLOSE.css },
           { backgroundColor: targetFill, offset: 1 },
         ],
         { duration, easing: "linear", fill: "forwards" },
@@ -1049,7 +1099,7 @@ export function morphSurfaceClose(
     const text =
       field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement ? field.value : field.textContent ?? "";
     const shellTitle = shell.clone?.querySelector<HTMLElement>(TITLE_SELECTOR);
-    const title = flyTitle(titlePath, text, duration, shellTitle ? [shellTitle, titlePath.to] : [titlePath.to]);
+    const title = flyTitle(titlePath, text, duration, shellTitle ? [shellTitle, titlePath.to] : [titlePath.to], CLOSE.css);
     if (title) animations.push(title.animation);
   }
 
@@ -1076,7 +1126,7 @@ export function fadeOutBackdrop(element: HTMLElement | null | undefined, duratio
   });
   document.body.appendChild(ghost);
   const duration = durationMs ?? (prefersReducedMotionNow() ? 150 : Math.round(continuityDurationMs("panel") * 0.8));
-  const anim = ghost.animate([{ opacity: startOpacity }, { opacity: 0 }], { duration, easing: "linear", fill: "forwards" });
+  const anim = ghost.animate([{ opacity: startOpacity }, { opacity: 0 }], { duration, easing: cssCurve.in, fill: "forwards" });
   anim.finished.catch(() => undefined).finally(() => ghost.remove());
 }
 
@@ -1117,6 +1167,8 @@ export interface OriginSurfaceOptions {
   /** Hide the pressed control while the surface it became is open. Off for confirmations that must keep their context visible. */
   hideOrigin?: boolean;
   zIndex?: number;
+  /** Step back AppShell while the surface is mounted. Defaults to true. */
+  stepBack?: boolean;
 }
 
 /**
@@ -1126,7 +1178,7 @@ export interface OriginSurfaceOptions {
  */
 export function useOriginSurface<T extends HTMLElement>(
   forwardedRef: Ref<T> | undefined | null,
-  { kind = "panel", radius, hideOrigin = true, zIndex }: OriginSurfaceOptions = {},
+  { kind = "panel", radius, hideOrigin = true, zIndex, stepBack = true }: OriginSurfaceOptions = {},
 ): (node: T | null) => void | (() => void) {
   const forwarded = useRef(forwardedRef);
   const nodeRef = useRef<T | null>(null);
@@ -1144,6 +1196,7 @@ export function useOriginSurface<T extends HTMLElement>(
       assignRef(forwarded.current, node);
       if (!node) return;
 
+      const releaseStepBack = stepBack ? acquireShellStepBack() : null;
       const origin = consumeRecentOrigin(1200);
       let restoreOrigin: (() => void) | null = null;
       if (origin) {
@@ -1158,6 +1211,7 @@ export function useOriginSurface<T extends HTMLElement>(
       }
 
       return () => {
+        releaseStepBack?.();
         const landing = node.isConnected ? origin?.resolveLiveRect() ?? null : null;
         if (node.isConnected) {
           morphSurfaceClose(node, landing, {
@@ -1183,7 +1237,7 @@ export function useOriginSurface<T extends HTMLElement>(
         assignRef(forwarded.current, null);
       };
     },
-    [kind, radius, hideOrigin, zIndex],
+    [kind, radius, hideOrigin, zIndex, stepBack],
   );
 }
 
@@ -1252,7 +1306,7 @@ function animateSharedInsideFlight(
   };
 
   const keyframes = frames.map((frame) => {
-    const progress = easeContinuity(frame.offset);
+    const progress = OPEN.at(frame.offset);
     const scale = scaleAt(frame);
     const height = lerp(source.height, rest.height, progress);
     const width = uniform ? (rest.width * height) / rest.height : lerp(source.width, rest.width, progress);
@@ -1329,7 +1383,7 @@ export function useSharedElement(
           transform: "translate3d(0px, 0px, 0) scale(1, 1)",
         },
       ],
-      { duration, easing: CONTINUITY_EASE },
+      { duration, easing: cssCurve.out },
     );
 
     anim.finished.catch(() => undefined).finally(() => {
@@ -1397,8 +1451,8 @@ export function animateTravel(element: HTMLElement | null | undefined, from: Con
     let longest = 0;
     for (let i = 0; i <= TRAVEL_STEPS; i += 1) {
       const offset = i / TRAVEL_STEPS;
-      const lead = easeContinuity(offset);
-      const trail = easeContinuity(lag >= 1 ? 0 : clamp((offset - lag) / (1 - lag), 0, 1));
+      const lead = easeInOut(offset);
+      const trail = easeInOut(lag >= 1 ? 0 : clamp((offset - lag) / (1 - lag), 0, 1));
       const a = lerp(a0, a1, forward ? trail : lead);
       const b = lerp(b0, b1, forward ? lead : trail);
       longest = Math.max(longest, b - a - restLength);
@@ -1488,7 +1542,14 @@ const SHELL_VARS = ["--shell-origin-y", "--shell-fixed-top", "--shell-fixed-bott
  * has finished — these variables pin `[data-shell-fixed]` elements to where the viewport had
  * them, and aim the scale at the centre of what is on screen rather than of the whole document.
  */
-export function setShellStepBack(active: boolean): void {
+function stepBackState(): ContinuityGlobalState["stepBack"] {
+  const state = getState();
+  if (!state.stepBack.tokens) state.stepBack.tokens = new Set();
+  if (typeof state.stepBack.manual !== "boolean") state.stepBack.manual = false;
+  return state.stepBack;
+}
+
+function applyShellStepBack(active: boolean): void {
   if (typeof document === "undefined") return;
   const root = document.documentElement;
   const state = getState();
@@ -1575,4 +1636,81 @@ export function setShellStepBack(active: boolean): void {
     frame.removeEventListener("transitionend", finish);
     window.clearTimeout(timer);
   };
+}
+
+/**
+ * Reference-counted step-back on AppShell so nested or sequential modals never clear the
+ * recessed state while another foreground modal is still open.
+ */
+export function acquireShellStepBack(): () => void {
+  const sb = stepBackState();
+  const token = Symbol("shell-stepback");
+  const wasActive = sb.manual || sb.tokens.size > 0;
+  sb.tokens.add(token);
+  const needsApply =
+    !wasActive ||
+    (typeof document !== "undefined" && document.documentElement.getAttribute("data-shell-stepback") !== "true");
+  if (needsApply) applyShellStepBack(true);
+
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    if (!sb.tokens.delete(token)) return;
+    if (!sb.manual && sb.tokens.size === 0) {
+      applyShellStepBack(false);
+    }
+  };
+}
+
+export function setShellStepBack(active: boolean): void {
+  const sb = stepBackState();
+  const wasActive = sb.manual || sb.tokens.size > 0;
+  sb.manual = active;
+  if (active) {
+    const needsApply =
+      !wasActive ||
+      (typeof document !== "undefined" && document.documentElement.getAttribute("data-shell-stepback") !== "true");
+    if (needsApply) applyShellStepBack(true);
+  } else if (sb.tokens.size === 0) {
+    applyShellStepBack(false);
+  }
+}
+
+/** Keeps AppShell stepped back for as long as `active` is true. */
+export function useShellStepBack(active = true): void {
+  useLayoutEffect(() => {
+    if (!active) return;
+    return acquireShellStepBack();
+  }, [active]);
+}
+
+/**
+ * Ref callback that keeps AppShell stepped back while the attached element is mounted.
+ * Ideal for Radix Portal/Presence content wrappers whose component renders even when closed.
+ */
+export function useShellStepBackRef<T extends HTMLElement>(
+  forwardedRef?: Ref<T> | null,
+): (node: T | null) => void | (() => void) {
+  const forwarded = useRef(forwardedRef);
+  const nodeRef = useRef<T | null>(null);
+
+  useLayoutEffect(() => {
+    if (forwarded.current === forwardedRef) return;
+    if (nodeRef.current) assignRef(forwarded.current, null);
+    forwarded.current = forwardedRef;
+    if (nodeRef.current) assignRef(forwardedRef, nodeRef.current);
+  }, [forwardedRef]);
+
+  return useCallback((node: T | null) => {
+    nodeRef.current = node;
+    assignRef(forwarded.current, node);
+    if (!node) return;
+    const release = acquireShellStepBack();
+    return () => {
+      release();
+      nodeRef.current = null;
+      assignRef(forwarded.current, null);
+    };
+  }, []);
 }

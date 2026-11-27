@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, type HTMLAttributes } from "react";
 import { animateTravel, reducedCrossfadeAllowed, storeTravelRect, takeTravelRect } from "@/lib/continuity";
+import { cssCurve } from "@/lib/motion-tokens";
 
 interface TravelIndicatorProps extends HTMLAttributes<HTMLSpanElement> {
   /** Indicators that share a group are one indicator: render it inside whichever item is selected. */
@@ -23,7 +24,7 @@ export function TravelIndicator({ group, ...props }: TravelIndicatorProps) {
     const from = takeTravelRect(group);
     const travel = animateTravel(el, from);
     if (!travel && reducedCrossfadeAllowed()) {
-      el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 150, easing: "linear" });
+      el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 150, easing: cssCurve.out });
     }
     return () => {
       storeTravelRect(group, el);

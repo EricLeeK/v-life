@@ -1,8 +1,10 @@
-import { Fragment, useLayoutEffect, useId, useMemo, useRef, useState, type PointerEvent } from "react";
+import { Fragment, useEffect, useLayoutEffect, useId, useMemo, useRef, useState, type PointerEvent } from "react";
 import { animate, motion, useMotionValue, useReducedMotion, useTransform } from "motion/react";
 import { Heading } from "@/components/ui/typography";
 import { TrendLine } from "@/components/arc/ShareCharts";
 import { useLang } from "@/contexts/LanguageContext";
+import { acquireShellStepBack } from "@/lib/continuity";
+import { cssCurve, durationMs } from "@/lib/motion-tokens";
 import styles from "./spending-trend.module.css";
 
 const limits = [100, 150, 200, 300, 500, 1000, 5000, Infinity];
@@ -144,10 +146,16 @@ function ExcludedExpenses({ records, limit }: { records: Expense[]; limit: numbe
   const dialog = useRef<HTMLDialogElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const morph = useRef<Animation | null>(null);
+  const stepBackRelease = useRef<(() => void) | null>(null);
+  useEffect(() => () => {
+    stepBackRelease.current?.();
+    stepBackRelease.current = null;
+  }, []);
   function open() {
     const panel = dialog.current!;
     if (panel.open) return;
     const from = trigger.current!.getBoundingClientRect();
+    stepBackRelease.current ??= acquireShellStepBack();
     panel.showModal();
     const to = panel.getBoundingClientRect();
     const dx = from.left + from.width / 2 - to.left - to.width / 2;
@@ -155,9 +163,11 @@ function ExcludedExpenses({ records, limit }: { records: Expense[]; limit: numbe
     if (!reduced) morph.current = panel.animate([
       { transform: `translate(${dx}px,${dy}px) scale(${from.width / to.width},${from.height / to.height})`, opacity: .65 },
       { transform: "none", opacity: 1 },
-    ], { duration: 440, easing: "cubic-bezier(.21,.88,.25,1.04)", fill: "both" });
+    ], { duration: durationMs.md, easing: cssCurve.out, fill: "both" });
   }
   function closeAndRestoreFocus() {
+    stepBackRelease.current?.();
+    stepBackRelease.current = null;
     dialog.current?.close();
     trigger.current?.focus({ preventScroll: true });
   }

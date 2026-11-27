@@ -26,7 +26,7 @@ const Switch = React.forwardRef<
     }}
   >
     <SwitchPrimitives.Thumb asChild>
-      <motion.span initial={false} animate={{ x: selected ? 20 : 0 }} transition={reduced ? { duration: 0 } : motionTokens.spring.responsive} className="paper-switch-thumb pointer-events-none block h-5 w-5 rounded-full bg-card ring-0" />
+      <motion.span initial={false} animate={{ x: selected ? 20 : 0 }} transition={reduced ? { duration: 0 } : motionTokens.transition.knob} className="paper-switch-thumb pointer-events-none block h-5 w-5 rounded-full bg-card ring-0" />
     </SwitchPrimitives.Thumb>
   </SwitchPrimitives.Root>;
 });

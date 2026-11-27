@@ -1,3 +1,4 @@
+import { useDelayedBusy } from "@/hooks/useDelayedBusy";
 import { Heading, Paragraph } from "@/components/ui/typography";
 import { moduleFigure } from "@/components/concepts/catalog";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -28,6 +29,8 @@ export function WeekAgenda({ events, weekStart, today, loading, failed, onRetry 
   failed: boolean;
   onRetry: () => void;
 }) {
+  const showWait = useDelayedBusy(loading);
+  const waiting = loading || showWait;
   const { t, lang } = useLang();
   const scroller = useRef<HTMLDivElement>(null);
   const [now, setNow] = useState(() => Date.now());
@@ -65,12 +68,13 @@ export function WeekAgenda({ events, weekStart, today, loading, failed, onRetry 
         </div>
         <Link to={`/schedule?date=${today}`} className="agenda-open">{t("完整日程", "Full calendar")}<ArrowRight size={14} /></Link>
       </header>
-      {failed ? (
+      {failed && (
         <div className="agenda-notice" role="alert">
           <Paragraph>{t("暂时没能读到日程", "The schedule could not be loaded")}</Paragraph>
           <button type="button" onClick={onRetry}>{t("重新加载", "Try again")}</button>
         </div>
-      ) : !loading && days.every(day => day.events.length === 0) ? (
+      )}
+      {failed && events.length === 0 ? null : !waiting && days.every(day => day.events.length === 0) ? (
         <EmptyState figure={moduleFigure.home} compact surface="card" title={t("这一周，还可以慢慢安排", "Room to shape the week")}
           hint={t("把重要的事放进日历，给生活留一点余地。", "Make time for what matters, and leave room to breathe.")}
           action={<Link className="agenda-open" to={`/schedule?date=${today}&new=1`}>{t("安排这一天", "Plan the day")}<ArrowRight size={14} /></Link>} />
@@ -78,6 +82,7 @@ export function WeekAgenda({ events, weekStart, today, loading, failed, onRetry 
         <div className="agenda-scroll" ref={scroller}>
           {days.map((day) => {
             const isToday = day.key === today;
+            const isPast = day.key < today;
             const next = isToday ? day.events.findIndex((event) => new Date(event.end_time).getTime() > now) : 0;
             // Keep one recent event as context, followed by the next two arrangements.
             const start = isToday ? Math.min(Math.max(0, next < 0 ? day.events.length - 3 : next - 1), Math.max(0, day.events.length - 3)) : 0;
@@ -89,7 +94,7 @@ export function WeekAgenda({ events, weekStart, today, loading, failed, onRetry 
                   <span>{isToday ? t("今天", "Today") : day.label}</span><span>{format(day.date, "d")}</span>
                 </Link>
                 <div className="agenda-events">
-                  {loading ? Array.from({ length: 3 }, (_, i) => <div className="agenda-placeholder" key={i} aria-hidden="true" />) : preview.map((event) => {
+                  {waiting ? Array.from({ length: 3 }, (_, i) => <div className={`agenda-placeholder ${showWait ? "" : "invisible"}`} key={i} aria-hidden="true" />) : preview.map((event) => {
                     const start = parseISO(event.start_time);
                     const end = parseISO(event.end_time);
                     const color = event.color || IMPORTANCE_COLORS[event.importance ?? "普通"] || IMPORTANCE_COLORS["普通"];
@@ -103,9 +108,24 @@ export function WeekAgenda({ events, weekStart, today, loading, failed, onRetry 
                       </Link>
                     );
                   })}
-                  {!loading && day.events.length === 0 && <Link className="agenda-free" to={`/schedule?date=${day.key}`}>{t("留一点空白", "Room to breathe")}<span>{t("安排这一天", "Plan the day")}<ChevronRight size={12} /></span></Link>}
+                  {!waiting && day.events.length === 0 && (
+                    isToday ? (
+                      <Link className="agenda-free agenda-free-today" to={`/schedule?date=${day.key}`}>
+                        {t("今天还空着", "Wide open today")}
+                        <span>{t("安排一下", "Plan today")}<ChevronRight size={12} /></span>
+                      </Link>
+                    ) : isPast ? (
+                      <Link className="agenda-free agenda-free-past" to={`/schedule?date=${day.key}`}>
+                        {t("无安排", "No plans")}
+                      </Link>
+                    ) : (
+                      <Link className="agenda-free agenda-free-future" to={`/schedule?date=${day.key}`}>
+                        {t("暂无安排", "Nothing scheduled")}
+                      </Link>
+                    )
+                  )}
                 </div>
-                {!loading && day.events.length > 3 && <Link className="agenda-more" to={`/schedule?date=${day.key}`}>{t(`还有 ${day.events.length - 3} 项`, `${day.events.length - 3} more`)}<ChevronRight size={12} /></Link>}
+                {!waiting && day.events.length > 3 && <Link className="agenda-more" to={`/schedule?date=${day.key}`}>{t(`还有 ${day.events.length - 3} 项`, `${day.events.length - 3} more`)}<ChevronRight size={12} /></Link>}
               </div>
             );
           })}

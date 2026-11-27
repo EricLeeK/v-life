@@ -1,7 +1,8 @@
 import { useState } from "react";
-import { fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  acquireShellStepBack,
   continuityDurationMs,
   cubicBezier,
   recordOriginElement,
@@ -11,9 +12,23 @@ import {
 } from "@/lib/continuity";
 import { FlipStage } from "@/components/ui/flip-stage";
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import {
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
+import { BottomSheet } from "@/components/arc/OriginSheet";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 describe("spatial continuity primitives", () => {
+  afterEach(() => {
+    cleanup();
+    setShellStepBack(false);
+  });
+
   it("scales desktop durations down from phone and shortens keyboard-triggered transitions", () => {
     const originalMatchMedia = window.matchMedia;
 
@@ -225,5 +240,85 @@ describe("spatial continuity primitives", () => {
       (Element.prototype as unknown as { animate: unknown }).animate = originalAnimate;
       vi.restoreAllMocks();
     }
+  });
+
+  it("reference-counts shell step-back across nested modals and preserves non-blurred overlays", () => {
+    const releaseA = acquireShellStepBack();
+    const releaseB = acquireShellStepBack();
+    expect(document.documentElement).toHaveAttribute("data-shell-stepback", "true");
+
+    releaseA();
+    expect(document.documentElement).toHaveAttribute("data-shell-stepback", "true");
+    releaseB();
+    expect(document.documentElement).not.toHaveAttribute("data-shell-stepback");
+
+    function ModalStack() {
+      const [sheetOpen, setSheetOpen] = useState(false);
+      const [alertOpen, setAlertOpen] = useState(false);
+      return (
+        <>
+          <button type="button" onClick={() => setSheetOpen(true)}>打开弹层</button>
+          <BottomSheet open={sheetOpen} onOpenChange={setSheetOpen} title="编辑事项">
+            <button type="button" onClick={() => setAlertOpen(true)}>删除</button>
+          </BottomSheet>
+          <AlertDialog open={alertOpen} onOpenChange={setAlertOpen}>
+            <AlertDialogContent>
+              <AlertDialogTitle>确认删除</AlertDialogTitle>
+              <AlertDialogDescription>删除后不可恢复</AlertDialogDescription>
+              <AlertDialogCancel>取消</AlertDialogCancel>
+            </AlertDialogContent>
+          </AlertDialog>
+        </>
+      );
+    }
+
+    render(<ModalStack />);
+    expect(document.documentElement).not.toHaveAttribute("data-shell-stepback");
+
+    fireEvent.click(screen.getByRole("button", { name: "打开弹层" }));
+    expect(document.documentElement).toHaveAttribute("data-shell-stepback", "true");
+
+    fireEvent.click(screen.getByRole("button", { name: "删除" }));
+    expect(document.documentElement).toHaveAttribute("data-shell-stepback", "true");
+
+    const overlays = Array.from(document.querySelectorAll<HTMLElement>("[data-state='open'].fixed.inset-0"));
+    const alertOverlay = overlays.find((el) => el.className.includes("bg-black/80"));
+    expect(alertOverlay).toBeDefined();
+    expect(alertOverlay?.className).not.toContain("backdrop-blur");
+
+    fireEvent.click(screen.getByRole("button", { name: "取消" }));
+    expect(document.documentElement).toHaveAttribute("data-shell-stepback", "true");
+
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(document.documentElement).not.toHaveAttribute("data-shell-stepback");
+  });
+
+  it("steps back the shell when Sheet opens without adding blur to its overlay", () => {
+    function DemoSheet() {
+      const [open, setOpen] = useState(false);
+      return (
+        <>
+          <button type="button" onClick={() => setOpen(true)}>打开抽屉</button>
+          <Sheet open={open} onOpenChange={setOpen}>
+            <SheetContent>
+              <SheetTitle>侧栏</SheetTitle>
+              <SheetDescription>导航菜单</SheetDescription>
+            </SheetContent>
+          </Sheet>
+        </>
+      );
+    }
+
+    render(<DemoSheet />);
+    expect(document.documentElement).not.toHaveAttribute("data-shell-stepback");
+    fireEvent.click(screen.getByRole("button", { name: "打开抽屉" }));
+    expect(document.documentElement).toHaveAttribute("data-shell-stepback", "true");
+
+    const sheetOverlay = document.querySelector<HTMLElement>(".bg-black\\/80.fixed.inset-0");
+    expect(sheetOverlay).not.toBeNull();
+    expect(sheetOverlay?.className).not.toContain("backdrop-blur");
+
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(document.documentElement).not.toHaveAttribute("data-shell-stepback");
   });
 });

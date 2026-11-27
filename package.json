@@ -12,8 +12,7 @@
     "lint": "eslint .",
     "preview": "vite preview",
     "test": "vitest run",
-    "test:watch": "vitest",
-    "check:arc-source": "node --test scripts/uiarc-source.test.mjs"
+    "test:watch": "vitest"
   },
   "dependencies": {
     "@hello-pangea/dnd": "^18.0.1",
@@ -48,6 +47,7 @@
     "@radix-ui/react-tooltip": "^1.2.7",
     "@supabase/supabase-js": "^2.100.1",
     "@tanstack/react-query": "^5.83.0",
+    "aria-hidden": "^1.2.4",
     "astronomy-engine": "^2.1.19",
     "budoux": "^0.10.2",
     "class-variance-authority": "^0.7.1",
@@ -59,6 +59,7 @@
     "katex": "^0.18.1",
     "lucide-react": "1.47.0",
     "lunar-javascript": "^1.7.7",
+    "modern-screenshot": "^4.7.0",
     "motion": "13.4.0",
     "next-themes": "0.4.6",
     "react": "19.3.0",

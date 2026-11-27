@@ -56,7 +56,7 @@
 }
 .item[data-dz-carry] .inner {
   will-change: transform;
-  animation: dz-lift-aside 0.24s cubic-bezier(0.34, 1.3, 0.5, 1) forwards;
+  animation: dz-lift-aside var(--duration-sm) var(--ease-out-strong) forwards;
 }
 /* Carried item always looks the same: fully opaque, no hover tints or
    colour transitions bleeding in while it travels (pointer-events are off). */
@@ -72,7 +72,7 @@
   z-index: 20;
 }
 .item[data-dz-settle] .inner {
-  animation: dz-settle-aside 0.3s cubic-bezier(0.22, 1.25, 0.36, 1) forwards;
+  animation: dz-settle-aside var(--duration-md) var(--ease-spring) forwards;
 }
 .horiz .item[data-dz-settle] .inner {
   animation-name: dz-settle-above;
@@ -105,7 +105,7 @@
   z-index: 5;
   pointer-events: none;
   opacity: 0;
-  transition: opacity 0.15s ease;
+  transition: opacity var(--duration-sm-exit) var(--ease-out);
   will-change: transform;
 }
 .line[data-dz-show] {
@@ -135,10 +135,10 @@
   transform-origin: 50% 50%;
 }
 .list:not(.horiz) .line[data-dz-grow] i {
-  animation: dz-grow-x 0.18s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  animation: dz-grow-x var(--duration-sm) var(--ease-out) both;
 }
 .horiz .line[data-dz-grow] i {
-  animation: dz-grow-y 0.18s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  animation: dz-grow-y var(--duration-sm) var(--ease-out) both;
 }
 @keyframes dz-grow-x {
   from { transform: scaleX(0); }

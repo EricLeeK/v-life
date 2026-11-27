@@ -1,34 +1,78 @@
-import { readFileSync, writeFileSync, mkdirSync, readdirSync, copyFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { resolve, relative, dirname, join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 
 const commit = 'b454cf80c5378d9d1ef846fe1c352e3068281b8d';
 const source = resolve(process.argv[2] ?? '');
-if (execFileSync('git', ['rev-parse', 'HEAD'], { cwd: source, encoding: 'utf8' }).trim() !== commit) {
+const git = (...args) => execFileSync('git', args, { cwd: source });
+const upstream = path => git('show', `${commit}:${path}`);
+const hash = bytes => createHash('sha256').update(bytes).digest('hex');
+if (git('rev-parse', 'HEAD').toString().trim() !== commit) {
   throw new Error(`Expected upstream commit ${commit}`);
 }
 const destination = resolve('src/vendor/uiarc');
-const components = ['segmented-control', 'filter-toolbar', 'command-palette', 'combobox', 'date-range-picker', 'number-field', 'action-button', 'confirm-morph', 'inline-edit', 'bottom-sheet', 'animated-counter', 'metric-card', 'line-chart', 'donut-chart', 'sparkline', 'button'];
-const paths = ['LICENSE', 'lib/motion-tokens.ts', 'registry/motion-tokens.ts', 'registry/foundation.css'];
-for (const name of components) {
-  for (const file of readdirSync(join(source, 'registry/components', name))) {
-    paths.push(`registry/components/${name}/${file}`);
-  }
+const manifestPath = join(destination, 'provenance.json');
+const previous = existsSync(manifestPath) ? JSON.parse(readFileSync(manifestPath, 'utf8')) : undefined;
+if (previous && previous.commit !== commit) {
+  throw new Error('Reconcile the recorded Arc patches before changing the upstream commit.');
 }
-const files = paths.sort().map(path => {
-  const bytes = readFileSync(join(source, path));
-  mkdirSync(dirname(join(destination, path)), { recursive: true });
-  copyFileSync(join(source, path), join(destination, path));
-  return { path, sha256: createHash('sha256').update(bytes).digest('hex') };
+const recordedFiles = new Map(previous?.files.map(file => [file.path, file]));
+const components = ['segmented-control', 'filter-toolbar', 'command-palette', 'combobox', 'date-range-picker', 'number-field', 'action-button', 'confirm-morph', 'inline-edit', 'bottom-sheet', 'animated-counter', 'metric-card', 'line-chart', 'donut-chart', 'sparkline', 'button'];
+const entries = [
+  'LICENSE', 'lib/motion-tokens.ts', 'registry/motion-tokens.ts', 'registry/foundation.css',
+  ...components.map(name => `registry/components/${name}/`),
+];
+const paths = git('ls-tree', '-r', '--name-only', commit, '--', ...entries).toString().trim().split('\n').sort();
+for (const { path, localPatch } of recordedFiles.values()) {
+  if (localPatch && !paths.includes(path)) throw new Error(`Recorded Arc patch has no upstream file: ${path}`);
+}
+
+// Validate the entire snapshot before writing any file.
+const snapshot = paths.map(path => {
+  const original = upstream(path);
+  const sha256 = hash(original);
+  const recorded = recordedFiles.get(path);
+  if (recorded && recorded.sha256 !== sha256) throw new Error(`Arc upstream hash differs from the recorded pin: ${path}`);
+  const localPatch = recorded?.localPatch;
+  const target = join(destination, path);
+  const local = existsSync(target) ? readFileSync(target) : undefined;
+  if (localPatch && !local) throw new Error(`Recorded Arc patch is missing: ${path}`);
+  if (local && hash(local) !== (localPatch?.sha256 ?? sha256)) {
+    throw new Error(`Unrecorded Arc change: ${path}. Review it before syncing.`);
+  }
+  const file = { path, sha256 };
+  if (localPatch) file.localPatch = localPatch;
+  return { target, bytes: localPatch ? local : original, file };
 });
-const upstreamPackage = JSON.parse(readFileSync(join(source, 'package.json'), 'utf8'));
-writeFileSync(join(destination, 'provenance.json'), JSON.stringify({ repository: 'https://github.com/kuratlielia/arc-library', commit, license: 'MIT', components, files, upstreamRuntime: Object.fromEntries(['react', 'react-dom', 'motion', 'lucide-react', '@radix-ui/react-dialog'].map(name => [name, upstreamPackage.devDependencies[name]])), modifications: 'None. Source, CSS Modules and motion tokens are byte-for-byte copies. Build aliases resolve original imports. Foundation selectors are scoped in a separate generated stylesheet.' }, null, 2) + '\n');
-const foundation = readFileSync(join(source, 'registry/foundation.css'), 'utf8');
+const files = snapshot.map(({ file }) => file);
+const upstreamPackage = JSON.parse(upstream('package.json'));
+const manifest = {
+  repository: 'https://github.com/kuratlielia/arc-library',
+  commit,
+  license: 'MIT',
+  components,
+  files,
+  upstreamRuntime: Object.fromEntries(['react', 'react-dom', 'motion', 'lucide-react', '@radix-ui/react-dialog'].map(name => [name, upstreamPackage.devDependencies[name]])),
+  modifications: 'Source, CSS Modules and motion tokens match the pinned upstream snapshot except for entries with a documented localPatch. Build aliases resolve original imports. Foundation selectors are scoped in a separate generated stylesheet.',
+};
+const foundation = upstream('registry/foundation.css').toString();
+const motionBridge = `  /* V-Life motion bridge: Arc's easing and duration tokens resolve to the product tokens in src/index.css.
+     --ease-in-out and --ease-spring are left out on purpose so the global tokens apply inside the Arc scope. */
+  --ease-enter: var(--ease-out);
+  --ease-standard: var(--ease-out);
+  --ease-exit: var(--ease-in);
+  --duration-instant: var(--duration-press); --duration-fast: 160ms; --duration-standard: 240ms; --duration-considered: var(--duration-md); --duration-spring: var(--duration-md);`;
 const scopedFoundation = foundation
+  .replace(/  --ease-enter:[\s\S]*?--duration-spring: 580ms;/, () => motionBridge)
   .replaceAll(':root[data-theme="dark"]', '.dark .arc-runtime')
   .replaceAll(':root', '.arc-runtime')
   .replaceAll(':is(*:focus, *:focus-visible, *:focus-within)', '.arc-runtime :is(*:focus, *:focus-visible, *:focus-within)');
+for (const { target, bytes } of snapshot) {
+  mkdirSync(dirname(target), { recursive: true });
+  writeFileSync(target, bytes);
+}
+writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + '\n');
 mkdirSync('src/styles', { recursive: true });
-writeFileSync('src/styles/arc-foundation.scoped.css', '/* Generated by scripts/vendor-uiarc.mjs. Values are upstream; only selectors are scoped. */\n' + scopedFoundation + '\n.arc-runtime { color: var(--foreground); font-family: var(--font-body); --font-inter: "Inter"; --font-geist: "Geist"; }\n');
-console.log(`Vendored ${files.length} unmodified source files at ${relative(process.cwd(), destination)}`);
+writeFileSync('src/styles/arc-foundation.scoped.css', '/* Generated by scripts/vendor-uiarc.mjs. Values are upstream; only selectors are scoped and the motion tokens are bridged to the product tokens. */\n' + scopedFoundation + '\n.arc-runtime { color: var(--foreground); font-family: var(--font-body); --font-inter: "Inter"; --font-geist: "Geist"; }\n');
+console.log(`Vendored ${files.length} files at ${relative(process.cwd(), destination)}, including ${files.filter(file => file.localPatch).length} recorded local patches`);

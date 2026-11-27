@@ -88,7 +88,7 @@ export function LearningCourseSidebar({
                     aria-hidden="true"
                     layoutId="learning-course-selected"
                     className="pointer-events-none absolute inset-0 z-0 rounded-[inherit] bg-muted/55"
-                    transition={reduced ? { duration: 0 } : motionTokens.spring.responsive}
+                    transition={reduced ? { duration: 0 } : motionTokens.transition.indicator}
                   />
                 )}
                 <div className="relative z-10 flex items-center gap-2">

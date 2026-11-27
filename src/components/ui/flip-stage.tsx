@@ -1,13 +1,12 @@
 import { Component, createRef, type HTMLAttributes, type ReactNode } from "react";
 import {
-  CONTINUITY_EASE,
-  IN_SCREEN_EASE,
   continuityDurationMs,
   continuousMotionAllowed,
   rectOf,
   reducedCrossfadeAllowed,
   type ContinuityRect,
 } from "@/lib/continuity";
+import { cssCurve } from "@/lib/motion-tokens";
 
 interface ItemSnapshot {
   rect: ContinuityRect;
@@ -124,7 +123,7 @@ export class FlipStage extends Component<FlipStageProps> {
 
     if (reducedCrossfadeAllowed()) {
       if (prevProps.flipKey !== undefined && prevProps.flipKey !== this.props.flipKey) {
-        root.animate([{ opacity: 0.72 }, { opacity: 1 }], { duration: 150, easing: "linear" });
+        root.animate([{ opacity: 0.72 }, { opacity: 1 }], { duration: 150, easing: cssCurve.out });
       }
       return;
     }
@@ -197,7 +196,7 @@ export class FlipStage extends Component<FlipStageProps> {
               { transform: "translate3d(0px, 0px, 0)" },
             ];
 
-        track(el, el.animate(keyframes, { duration, easing: IN_SCREEN_EASE }));
+        track(el, el.animate(keyframes, { duration, easing: cssCurve.inOut }));
       } else if (snapshot.items.size > 0) {
         // Newly added or revealed item: fade in after ~45% as neighbours make room.
         const staggerDelay = Math.min(enterIndex, 8) * 22;
@@ -211,7 +210,7 @@ export class FlipStage extends Component<FlipStageProps> {
               { opacity: 0, transform: "translate3d(0, 4px, 0) scale(0.99)", offset: 0.4 },
               { opacity: 1, transform: "translate3d(0, 0, 0) scale(1)", offset: 1 },
             ],
-            { duration: duration + staggerDelay, easing: CONTINUITY_EASE },
+            { duration: duration + staggerDelay, easing: cssCurve.out },
           ),
         );
       }
@@ -233,7 +232,7 @@ export class FlipStage extends Component<FlipStageProps> {
             { opacity: 1, transform: "scale(1)" },
             { opacity: 0, transform: "scale(0.975)" },
           ],
-          { duration: exitDuration, easing: "ease-out", fill: "forwards" },
+          { duration: exitDuration, easing: cssCurve.in, fill: "forwards" },
         );
         anim.finished.catch(() => undefined).finally(() => {
           ghost.remove();

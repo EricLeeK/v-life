@@ -31,7 +31,8 @@ export interface ComboboxProps
   onValueChange?: (value: string) => void;
   description?: string;
   placeholder?: string;
-  emptyMessage?: string;
+  emptyMessage?: string | ((query: string) => string);
+  renderEmpty?: (message: string) => ReactNode;
   className?: string;
 }
 
@@ -59,6 +60,7 @@ export const Combobox = forwardRef<HTMLInputElement, ComboboxProps>(function Com
     description,
     placeholder = "Search or select…",
     emptyMessage = "No matches found",
+    renderEmpty,
     id,
     className,
     disabled,
@@ -105,6 +107,7 @@ export const Combobox = forwardRef<HTMLInputElement, ComboboxProps>(function Com
       [option.label, ...(option.keywords ?? [])].some((term) => term.toLocaleLowerCase().includes(normalizedQuery)),
     );
   }, [options, query]);
+  const noResults = filteredOptions.length ? "" : typeof emptyMessage === "function" ? emptyMessage(query) : emptyMessage;
 
   const enabledIndices = filteredOptions.reduce<number[]>((indices, option, index) => {
     if (!option.disabled) indices.push(index);
@@ -245,6 +248,7 @@ export const Combobox = forwardRef<HTMLInputElement, ComboboxProps>(function Com
         <ChevronDown className={styles.chevron} size={16} strokeWidth={1.8} aria-hidden="true" />
       </div>
       {description && <span id={hintId} className={styles.hint}>{description}</span>}
+      <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">{open ? noResults : ""}</div>
       <AnimatePresence initial={false}>
         {open && (
           <motion.div
@@ -255,8 +259,8 @@ export const Combobox = forwardRef<HTMLInputElement, ComboboxProps>(function Com
             role="presentation"
           >
             <AutoHeight reduceMotion={reduceMotion}>
-            <div id={listboxId} className={styles.listbox} role="listbox" aria-label={`${label} options`}>
-              {filteredOptions.length ? filteredOptions.map((option, index) => (
+            <div id={listboxId} className={styles.listbox} style={{ position: "relative" }} role="listbox" aria-label={`${label} options`}>
+              {filteredOptions.map((option, index) => (
                 <div
                   key={option.value}
                   ref={(element) => { optionRefs.current[option.value] = element; }}
@@ -274,7 +278,12 @@ export const Combobox = forwardRef<HTMLInputElement, ComboboxProps>(function Com
                   <span>{option.label}</span>
                   {option.value === selectedValue && <Check className={styles.check} size={15} strokeWidth={2} aria-hidden="true" />}
                 </div>
-              )) : <motion.div className={styles.empty} role="status" initial={reduceMotion ? false : { opacity: 0, y: 4, filter: `blur(${motionTokens.blur.soft}px)` }} animate={{ opacity: 1, y: 0, filter: "blur(0px)" }} transition={{ duration: motionTokens.duration.standard, ease: [...motionTokens.ease.enter] }}>{emptyMessage}</motion.div>}
+              ))}
+              <AnimatePresence mode="popLayout">
+                {!filteredOptions.length && <motion.div key="empty" aria-hidden="true" exit={{ opacity: 0, transition: { duration: 0.18 } }}>
+                  {renderEmpty ? renderEmpty(noResults) : <div className={styles.empty}>{noResults}</div>}
+                </motion.div>}
+              </AnimatePresence>
             </div>
             </AutoHeight>
           </motion.div>

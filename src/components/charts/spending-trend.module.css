@@ -11,7 +11,7 @@
 .dot[data-filled=true] { background:hsl(var(--cat-orange) / .7); }
 .tick { position:absolute; left:15px; transform:translateY(50%); font-size:11px; font-variant-numeric:tabular-nums; }
 .tick[data-selected=true] { color:hsl(var(--cat-orange)); font-weight:650; }
-.thumb { width:21px; height:21px; display:grid; place-items:center; background:hsl(var(--card)); border:1px solid hsl(var(--muted-foreground) / .58); box-shadow:0 2px 4px #48331830; transition:width .16s,height .16s; }
+.thumb { width:21px; height:21px; display:grid; place-items:center; background:hsl(var(--card)); border:1px solid hsl(var(--muted-foreground) / .58); box-shadow:0 2px 4px #48331830; transition:width var(--duration-press) var(--ease-out),height var(--duration-press) var(--ease-out); }
 .thumb::after { content:''; width:7px; height:4px; border-block:1px solid hsl(var(--cat-orange)); }
 .dial:active .thumb { width:24px; height:24px; }
 .dialog { margin:auto; width:min(365px,calc(100% - 28px)); max-height:75dvh; overflow:auto; overscroll-behavior:contain; padding:18px; border:1px solid hsl(var(--border)); border-radius:12px; background:hsl(var(--card)); color:hsl(var(--foreground)); box-shadow:0 12px 40px #34271524; }

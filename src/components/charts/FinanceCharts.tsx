@@ -158,7 +158,7 @@ export function BudgetUsageChart({ budget, totalSpent }: {
           </div>
           <div className="h-4 bg-muted rounded-full overflow-hidden">
             <div
-              className="h-full rounded-full transition-all"
+              className="h-full rounded-full transition-all ease-linear"
               style={{ width: `${pct}%`, background: pct > 90 ? "hsl(var(--destructive))" : COLORS.orange }}
             />
           </div>

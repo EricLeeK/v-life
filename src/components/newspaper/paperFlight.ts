@@ -1,8 +1,10 @@
 /** A persistent paper scene shared by the archive slot and the reading desk.
  * Travel and folds overlap on one timeline; returning during entry reverses it. */
+import { cssCurve, durationMs } from "@/lib/motion-tokens";
+
 export interface PaperRect { left: number; top: number; width: number; height: number }
 
-const EASE = "cubic-bezier(.22, .72, .18, 1)";
+const EASE = cssCurve.out;
 const SHUT = "rotateX(-180deg)";
 type Flight = { animations: Animation[]; root: HTMLElement; done: Promise<void>; opening: boolean };
 const flights = new WeakMap<HTMLElement, Flight>();
@@ -130,7 +132,7 @@ function animatePaper({ paper, open, origin, cover, desk, opening }: {
   const { root, stage, hinges, shades, jacket } = scene(paper, open, origin, cover);
   const animations: Animation[] = [];
   const startTime = document.timeline.currentTime;
-  const duration = origin ? (opening ? 820 : 620) : (opening ? 280 : 200);
+  const duration = origin ? (opening ? 480 : 350) : (opening ? durationMs.lg : durationMs.lgExit);
   const run = (element: HTMLElement, frames: Keyframe[]) => {
     const animation = element.animate(frames, { duration, fill: "both", direction: opening ? "normal" : "reverse" });
     if (startTime !== null) animation.startTime = startTime;

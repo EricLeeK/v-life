@@ -17,10 +17,6 @@
     --action-hover: 240 6% 20%;
     --action-foreground: 0 0% 100%;
 
-    /* Soft Bento Neutral Theme */
-    --background: 220 14% 96%;
-    --foreground: 240 10% 10%;
-
     --card: 0 0% 100%;
     --card-foreground: 240 10% 10%;
 
@@ -33,7 +29,6 @@
     --secondary: 220 13% 92%;
     --secondary-foreground: 240 6% 24%;
 
-    --muted: 220 13% 92%;
     /* WCAG AA >= 4.5:1 against #F3F4F6 and #FFFFFF */
     --muted-foreground: 240 5% 43%;
 
@@ -49,13 +44,11 @@
     --success: 142 64% 36%;
     --success-foreground: 0 0% 100%;
 
-    --border: 220 13% 90%;
     --input: 220 13% 89%;
     --ring: 240 10% 10%;
 
     --radius: 0.75rem;
 
-    --sidebar-background: 240 20% 99%;
     --sidebar-foreground: 240 5% 43%;
     --sidebar-primary: 240 10% 10%;
     --sidebar-primary-foreground: 0 0% 100%;
@@ -86,6 +79,16 @@
     --cat-red: 0 72% 48%;
     --cat-red-bg: 0 85% 95%;
 
+    /* Breezy Schedule palette (soft, non-glaring) */
+    --sched-sky: 206 78% 58%;
+    --sched-mint: 166 56% 45%;
+    --sched-sage: 145 48% 48%;
+    --sched-lavender: 255 64% 64%;
+    --sched-peach: 26 82% 58%;
+    --sched-butter: 42 84% 52%;
+    --sched-coral: 354 72% 62%;
+    --sched-stone: 220 12% 54%;
+
     /* ============ Soft Bento shadow system ============ */
     --line: rgba(24, 24, 27, 0.06);
     --line-strong: rgba(24, 24, 27, 0.12);
@@ -98,22 +101,46 @@
     --shadow-overlay: 0 12px 36px rgba(0, 0, 0, 0.12), 0 2px 8px rgba(0, 0, 0, 0.05), 0 0 0 1px rgba(24, 24, 27, 0.06);
     --shadow-inset-field: inset 0 1px 2px rgba(0, 0, 0, 0.04);
 
-    /* ============ Motion easing ============ */
-    --ease-out: cubic-bezier(0, 0, 0.2, 1);
-    --ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
-    --ease-out-strong: cubic-bezier(0.23, 1, 0.32, 1);
-    --ease-link: cubic-bezier(0.16, 1, 0.3, 1);
+    /* ============ Motion ============ */
+    /* One curve per role. Mirrored for JS in src/lib/motion-tokens.ts. */
+    /* Entrances: toasts, menus, popovers, dialogs, drawers. */
+    --ease-out: cubic-bezier(0, 0, .58, 1);
+    /* Small parts settling right after a click: an icon, a label, a selected pill. */
+    --ease-out-strong: cubic-bezier(.22, 1, .36, 1);
+    /* Exits only. */
+    --ease-in: cubic-bezier(.42, 0, 1, 1);
+    /* Things that stay on screen and change place or size. Never for entrances. */
+    --ease-in-out: cubic-bezier(.42, 0, .58, 1);
+    /* Small playful confirmations (≤ 64px, not repeated all day). */
+    --ease-overshoot: cubic-bezier(.34, 1.56, .64, 1);
+    /* Release after a drag or swipe, where no library spring is available. */
+    --ease-spring: var(--ease-out-strong);
+
+    /* Hover and press. */
+    --duration-press: 120ms;
+    /* Toasts, tooltips, menus, checks. */
+    --duration-sm: 200ms;
+    --duration-sm-exit: 150ms;
+    /* Dialogs, popovers with content, drawers. */
+    --duration-md: 300ms;
+    --duration-md-exit: 240ms;
+    /* Sheets, full-screen and page transitions. */
+    --duration-lg: 400ms;
+    --duration-lg-exit: 350ms;
 
     --motion-safe: 1;
+  }
+
+  @supports (animation-timing-function: linear(0, 1)) {
+    :root {
+      --ease-spring: linear(0, .32, .78, 1.04, 1.09, 1.06, 1.02, 1, .99, .99, 1);
+    }
   }
 
   .dark {
     --action: 0 0% 96%;
     --action-hover: 0 0% 86%;
     --action-foreground: 240 10% 10%;
-
-    --background: 240 10% 8%;
-    --foreground: 0 0% 95%;
 
     --card: 240 8% 12%;
     --card-foreground: 0 0% 95%;
@@ -127,7 +154,6 @@
     --secondary: 240 6% 18%;
     --secondary-foreground: 0 0% 94%;
 
-    --muted: 240 6% 18%;
     --muted-foreground: 240 5% 65%;
 
     --accent: 240 6% 18%;
@@ -136,11 +162,9 @@
     --destructive: 0 62% 52%;
     --destructive-foreground: 0 0% 98%;
 
-    --border: 240 6% 20%;
     --input: 240 6% 20%;
     --ring: 0 0% 95%;
 
-    --sidebar-background: 240 9% 10%;
     --sidebar-foreground: 240 5% 65%;
     --sidebar-primary: 0 0% 96%;
     --sidebar-primary-foreground: 240 10% 10%;
@@ -170,6 +194,16 @@
     --cat-red: 0 70% 68%;
     --cat-red-bg: 0 30% 20%;
 
+    /* Breezy Schedule palette (dark mode) */
+    --sched-sky: 206 72% 66%;
+    --sched-mint: 166 52% 60%;
+    --sched-sage: 145 45% 62%;
+    --sched-lavender: 255 62% 72%;
+    --sched-peach: 26 76% 66%;
+    --sched-butter: 42 78% 64%;
+    --sched-coral: 354 68% 68%;
+    --sched-stone: 220 10% 62%;
+
     --line: rgba(255, 255, 255, 0.08);
     --line-strong: rgba(255, 255, 255, 0.16);
     --field-warm: #232329;
@@ -177,10 +211,9 @@
 
   @media (prefers-reduced-motion: reduce) {
     :root {
-      --ease-out: linear;
-      --ease-in-out: linear;
-      --ease-out-strong: linear;
-      --ease-link: linear;
+      /* Springs and overshoots become a plain fade. */
+      --ease-overshoot: var(--ease-out);
+      --ease-spring: var(--ease-out);
       --motion-safe: 0;
     }
     .enter-up {
@@ -337,8 +370,8 @@
   /* @keyframes fade-up 定义在文件顶部（顶层），不依赖 Tailwind 按需生成 */
   .enter-up {
     animation-name: fade-up;
-    animation-duration: 0.5s !important;
-    animation-timing-function: var(--ease-out-strong);
+    animation-duration: var(--duration-md) !important;
+    animation-timing-function: var(--ease-out);
     animation-fill-mode: both;
     animation-delay: calc(min(var(--i, 0), 30) * 50ms);
   }
@@ -349,7 +382,7 @@
     border: 1px solid var(--line);
     border-radius: 8px;
     box-shadow: 0 1px 2px rgba(42, 36, 29, 0.04), 0 2px 6px rgba(42, 36, 29, 0.03);
-    transition: box-shadow 0.2s ease, border-color 0.2s ease;
+    transition: box-shadow var(--duration-press) var(--ease-out), border-color var(--duration-press) var(--ease-out);
   }
   .card-premium:hover {
     border-color: var(--line-strong);
@@ -385,7 +418,7 @@
   }
   .scrollbar-thin:hover {
     scrollbar-color: var(--line-strong) transparent;
-    transition: scrollbar-color 0.3s ease;
+    transition: scrollbar-color var(--duration-press) var(--ease-out);
   }
   .scrollbar-thin::-webkit-scrollbar {
     width: 4px;
@@ -633,7 +666,7 @@
     text-decoration: underline;
     text-underline-offset: 3px;
     font-weight: 500;
-    transition: color 0.15s ease;
+    transition: color var(--duration-press) var(--ease-out);
   }
 
   .obsidian-markdown a:hover {
@@ -643,7 +676,7 @@
 
 
 /* Destructive icons stay quiet until intent: grey at rest, red on hover/focus. */
-svg.lucide-trash-2, svg.lucide-trash2, svg.lucide-trash { color: hsl(var(--muted-foreground)); transition: color .15s; }
+svg.lucide-trash-2, svg.lucide-trash2, svg.lucide-trash { color: hsl(var(--muted-foreground)); transition: color var(--duration-press) var(--ease-out); }
 :is(button, [role=menuitem]):is(:hover, :focus-visible) > svg:is(.lucide-trash-2, .lucide-trash2, .lucide-trash) { color: hsl(var(--destructive)); }
 :is(.bg-destructive, [data-keep-color]) svg:is(.lucide-trash-2, .lucide-trash2, .lucide-trash) { color: inherit; }
 
@@ -658,12 +691,12 @@ svg.lucide-trash-2, svg.lucide-trash2, svg.lucide-trash { color: hsl(var(--muted
 .row-group-title { display: flex; align-items: baseline; gap: 8px; padding: 0 2px 8px; font-size: 12px; font-weight: 600; letter-spacing: .04em; color: hsl(var(--muted-foreground)); }
 .row-group-title .count { font-family: var(--font-mono, ui-monospace, monospace); font-weight: 500; opacity: .7; }
 .row-list { border-top: 1px solid hsl(var(--border)); }
-.row-item { position: relative; display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 10px 6px; border-bottom: 1px solid hsl(var(--border)); transition: background-color .15s; }
+.row-item { position: relative; display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 10px 6px; border-bottom: 1px solid hsl(var(--border)); transition: background-color var(--duration-press) var(--ease-out); }
 .row-item:hover { background: hsl(var(--muted) / .45); }
 .row-main { display: flex; align-items: baseline; gap: 10px; min-width: 0; flex: 1; flex-wrap: wrap; }
 .row-title { font-size: 14px; font-weight: 500; color: hsl(var(--foreground)); }
 .row-meta { font-size: 12px; color: hsl(var(--muted-foreground)); font-variant-numeric: tabular-nums; }
-.row-actions { display: flex; gap: 2px; flex-shrink: 0; opacity: 0; transition: opacity .15s; }
+.row-actions { display: flex; gap: 2px; flex-shrink: 0; opacity: 0; transition: opacity var(--duration-press) var(--ease-out); }
 .row-item:hover .row-actions, .row-item:focus-within .row-actions { opacity: 1; }
 @media (hover: none) { .row-actions { opacity: 1; } }
 .status-text { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 500; white-space: nowrap; }
@@ -678,7 +711,7 @@ svg.lucide-trash-2, svg.lucide-trash2, svg.lucide-trash { color: hsl(var(--muted
   .warehouse-project-row:hover .warehouse-row-actions, .warehouse-project-row:focus-within .warehouse-row-actions { opacity: 1; }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .warehouse-row-actions { transition: opacity 140ms ease; }
+  .warehouse-row-actions { transition: opacity var(--duration-press) var(--ease-out); }
 }
 
 .warehouse-project-group {
@@ -721,9 +754,19 @@ svg.lucide-trash-2, svg.lucide-trash2, svg.lucide-trash { color: hsl(var(--muted
 .warehouse-project-task-title.is-complete { text-decoration: line-through; color: hsl(var(--muted-foreground)); }
 .warehouse-project-head:focus-visible, .warehouse-project-check:focus-visible { outline: 2px solid hsl(var(--ring)); outline-offset: -2px; }
 @media (prefers-reduced-motion: no-preference) {
-  .warehouse-project-list { transition: grid-template-rows 220ms cubic-bezier(.22,1,.36,1); }
-  .warehouse-project-chevron { transition: transform 180ms ease; }
+  .warehouse-project-list { transition: grid-template-rows var(--duration-sm) var(--ease-out); }
+  .warehouse-project-list[data-collapsed] { transition-duration: var(--duration-sm-exit); transition-timing-function: var(--ease-in); }
+  .warehouse-project-chevron { transition: transform var(--duration-sm) var(--ease-out-strong); }
 }
 @media (max-width: 480px) {
   .warehouse-project-row { padding-left: 20px; }
+}
+
+@keyframes search-arrival {
+  0%, 100% { scale: 1; }
+  50% { scale: 1.025; box-shadow: inset 0 0 0 2px hsl(var(--primary) / .65); }
+}
+.search-arrival { animation: search-arrival 480ms ease-in-out 2 !important; }
+@media (prefers-reduced-motion: reduce) {
+  .search-arrival { animation: none !important; outline: 2px solid hsl(var(--primary)); outline-offset: -2px; }
 }

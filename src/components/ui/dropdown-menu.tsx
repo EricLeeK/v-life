@@ -107,7 +107,7 @@ const DropdownMenuContent = React.forwardRef<
         <span
           ref={pillRef}
           aria-hidden="true"
-          className="pointer-events-none absolute left-1 right-1 top-0 z-0 rounded-sm bg-accent opacity-0 transition-[transform,height,opacity] duration-150 ease-[var(--ease-continuity)] motion-reduce:transition-none"
+          className="pointer-events-none absolute left-1 right-1 top-0 z-0 rounded-sm bg-accent opacity-0 transition-[transform,height,opacity] duration-150 ease-in-out motion-reduce:transition-none"
         />
       </DropdownMenuPrimitive.Content>
     </DropdownMenuPrimitive.Portal>

@@ -1,15 +1,4 @@
-/* Spatial Continuity System — shared curves, background step-back, corner-anchored menus, and collapsibles. */
-:root {
-  --ease-continuity: cubic-bezier(0.32, 0.72, 0, 1);
-  --ease-in-screen: cubic-bezier(0.65, 0, 0.35, 1);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  :root {
-    --ease-continuity: linear;
-    --ease-in-screen: linear;
-  }
-}
+/* Spatial Continuity System — background step-back, corner-anchored menus, and collapsibles. Curves and durations are the --ease-* / --duration-* tokens in index.css. */
 
 /*
  * Pattern (c): AppShell steps back subtly when a focal compact-bar panel (e.g. AI Assistant) opens.
@@ -20,7 +9,7 @@
  * chrome (sidebar, bottom bar) stays exactly where it was however far the page is scrolled.
  */
 .app-shell-frame {
-  transition: transform 360ms var(--ease-continuity);
+  transition: transform var(--duration-md) var(--ease-in-out);
 }
 
 /*
@@ -156,32 +145,35 @@ html[data-shell-stepback] [data-shell-fixed="bottom"] {
 }
 
 .continuity-scrim[data-state="closed"] {
-  animation: continuity-scrim-out 200ms linear both;
+  animation: continuity-scrim-out var(--duration-md-exit) var(--ease-in) both;
 }
 
-.continuity-popover-panel[data-state="open"],
+.continuity-popover-panel[data-state="open"] {
+  animation: continuity-menu-in var(--duration-md) var(--ease-out) both;
+}
+
 .continuity-dropdown-panel[data-state="open"],
 .continuity-dropdown-subpanel[data-state="open"] {
-  animation: continuity-menu-in 240ms var(--ease-continuity) both;
+  animation: continuity-menu-in var(--duration-sm) var(--ease-out) both;
 }
 
 .continuity-popover-panel[data-state="closed"],
 .continuity-dropdown-panel[data-state="closed"],
 .continuity-dropdown-subpanel[data-state="closed"] {
-  animation: continuity-menu-out 150ms var(--ease-out) both;
+  animation: continuity-menu-out var(--duration-sm-exit) var(--ease-in) both;
 }
 
 @media (max-width: 767px) {
   .continuity-popover-panel[data-state="open"],
   .continuity-dropdown-panel[data-state="open"] {
-    animation-duration: 340ms;
+    animation-duration: var(--duration-md);
   }
 }
 
 .continuity-dropdown-panel[data-state="open"] [role="menuitem"],
 .continuity-dropdown-panel[data-state="open"] [role="menuitemcheckbox"],
 .continuity-dropdown-panel[data-state="open"] [role="menuitemradio"] {
-  animation: continuity-item-in 200ms var(--ease-continuity) backwards;
+  animation: continuity-item-in var(--duration-sm) var(--ease-out-strong) backwards;
 }
 
 .continuity-dropdown-panel[data-state="open"] :is([role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"]):nth-child(1) { animation-delay: 55ms; }
@@ -192,7 +184,7 @@ html[data-shell-stepback] [data-shell-fixed="bottom"] {
 
 /* Items of a panel that has just grown from its control arrive one after another, ~22ms apart. */
 .continuity-stagger-item {
-  animation: continuity-item-in 220ms var(--ease-continuity) backwards;
+  animation: continuity-item-in var(--duration-sm) var(--ease-out-strong) backwards;
   animation-delay: calc(70ms + var(--stagger-index, 0) * 22ms);
 }
 
@@ -224,15 +216,15 @@ html[data-shell-stepback] [data-shell-fixed="bottom"] {
 }
 
 .continuity-collapsible-content[data-state="open"] {
-  animation: continuity-collapsible-down 260ms var(--ease-continuity);
+  animation: continuity-collapsible-down var(--duration-md) var(--ease-out);
 }
 
 .continuity-collapsible-content[data-state="closed"] {
-  animation: continuity-collapsible-up 200ms var(--ease-continuity);
+  animation: continuity-collapsible-up var(--duration-md-exit) var(--ease-in);
 }
 
 .continuity-chevron {
-  transition: transform 220ms var(--ease-continuity);
+  transition: transform var(--duration-sm) var(--ease-out-strong);
 }
 
 [data-state="open"] > * .continuity-chevron,
@@ -287,19 +279,19 @@ html[data-shell-stepback] [data-shell-fixed="bottom"] {
 }
 
 .continuity-slide-right {
-  animation: continuity-enter-from-right 230ms var(--ease-continuity) backwards;
+  animation: continuity-enter-from-right var(--duration-md) var(--ease-out) backwards;
 }
 
 .continuity-slide-left {
-  animation: continuity-enter-from-left 230ms var(--ease-continuity) backwards;
+  animation: continuity-enter-from-left var(--duration-md) var(--ease-out) backwards;
 }
 
 .continuity-slide-up {
-  animation: continuity-enter-from-bottom 220ms var(--ease-continuity) backwards;
+  animation: continuity-enter-from-bottom var(--duration-md) var(--ease-out) backwards;
 }
 
 .continuity-slide-down {
-  animation: continuity-enter-from-top 220ms var(--ease-continuity) backwards;
+  animation: continuity-enter-from-top var(--duration-md) var(--ease-out) backwards;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -315,7 +307,7 @@ html[data-shell-stepback] [data-shell-fixed="bottom"] {
   .continuity-slide-left,
   .continuity-slide-up,
   .continuity-slide-down {
-    animation: fade-in 150ms linear both !important;
+    animation: fade-in 150ms var(--ease-out) both !important;
   }
   .continuity-chevron {
     transition: none !important;

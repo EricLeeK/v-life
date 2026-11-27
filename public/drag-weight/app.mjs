@@ -89,7 +89,7 @@ function render(animate = true) {
     card.getAnimations().forEach(animation => animation.cancel());
     const next = card.getBoundingClientRect();
     if (rect.width && (Math.abs(rect.x - next.x) > .5 || Math.abs(rect.y - next.y) > .5)) {
-      card.animate([{ transform: `translate(${rect.x - next.x}px, ${rect.y - next.y}px)` }, { transform: 'translate(0, 0)' }], { duration: 240, easing: 'cubic-bezier(.22,1,.36,1)' });
+      card.animate([{ transform: `translate(${rect.x - next.x}px, ${rect.y - next.y}px)` }, { transform: 'translate(0, 0)' }], { duration: 300, easing: 'cubic-bezier(.42,0,.58,1)' });
     }
   }
 }

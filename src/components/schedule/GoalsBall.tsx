@@ -1,3 +1,4 @@
+import { useDelayedBusy } from "@/hooks/useDelayedBusy";
 import { Paragraph } from "@/components/ui/typography";
 import { useState } from "react";
 import { useLang } from "@/contexts/LanguageContext";
@@ -34,7 +35,8 @@ function useCurrentGoals() {
 
 export function GoalsBall() {
   const { t } = useLang();
-  const { data } = useCurrentGoals();
+  const { data, isLoading, error, refetch } = useCurrentGoals();
+  const showWait = useDelayedBusy(isLoading);
   const totalCount = (data?.week?.length || 0) + (data?.month?.length || 0) + (data?.year?.length || 0);
 
   return (
@@ -73,7 +75,9 @@ export function GoalsBall() {
               </div>
             );
           })}
-          {totalCount === 0 && <Paragraph className="text-xs text-muted-foreground">{t("暂无目标", "No goals")}</Paragraph>}
+          {error && <Button variant="ghost" size="sm" onClick={() => void refetch()}>{t("目标读取失败 · 重试", "Could not load goals · Retry")}</Button>}
+          {(!data || showWait) && !error && <div aria-busy="true" className={`h-8 rounded ${showWait ? "bg-muted" : ""}`} />}
+          {data && !showWait && totalCount === 0 && <Paragraph className="text-xs text-muted-foreground">{t("暂无目标", "No goals")}</Paragraph>}
         </div>
       </PopoverContent>
     </Popover>
