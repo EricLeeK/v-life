@@ -1,3 +1,13 @@
+export type CurrencyCode = "CNY" | "USD" | "JPY";
+
+/**
+ * Returns supported currencies ordered for the active UI language:
+ * Chinese -> CNY, USD, JPY; English -> USD, JPY, CNY.
+ */
+export function orderedCurrencies(lang: string): readonly CurrencyCode[] {
+  return lang === "zh" ? ["CNY", "USD", "JPY"] : ["USD", "JPY", "CNY"];
+}
+
 interface HistoricExpense {
   amount: number | string;
   currency: string;

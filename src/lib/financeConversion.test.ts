@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { convertExpense } from "./financeConversion";
+import { convertExpense, orderedCurrencies } from "./financeConversion";
 
 describe("convertExpense", () => {
   const historic = { amount: 1000, currency: "JPY", amount_cny: 50, exchange_rate: 0.05 };
@@ -14,5 +14,10 @@ describe("convertExpense", () => {
 
   it("uses the current rate for a new expense", () => {
     expect(convertExpense(1000, "JPY", 0.06)).toEqual({ rate: 0.06, amountCny: 60 });
+  });
+
+  it("orders currencies as CNY, USD, JPY for Chinese and USD, JPY, CNY for English", () => {
+    expect(orderedCurrencies("zh")).toEqual(["CNY", "USD", "JPY"]);
+    expect(orderedCurrencies("en")).toEqual(["USD", "JPY", "CNY"]);
   });
 });

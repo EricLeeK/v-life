@@ -1,8 +1,9 @@
+import { useSearchTarget } from "@/components/SearchFocus";
 import { Heading, Paragraph } from "@/components/ui/typography";
 import { moduleFigure } from "@/components/concepts/catalog";
 import { CollectionFeedback } from "@/components/concepts/CollectionFeedback";
 import { useIsMobile } from "@/hooks/use-mobile";
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { differenceInCalendarDays, endOfMonth, endOfWeek, format, max, min, startOfMonth, startOfWeek } from "date-fns";
 import { Bus, ChevronDown, Edit2, FileText, Gamepad2, Gem, HeartPulse, Home, MoreHorizontal, Monitor, Plus, Shirt, ShoppingBag, Smartphone, Trash2, UtensilsCrossed, BookOpen, Wallet } from "lucide-react";
@@ -20,7 +21,8 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { Progress } from "@/components/ui/progress";
 import { useFinanceByMonth, financeHooks, useSettings } from "@/hooks/useData";
 import { useToast } from "@/hooks/use-toast";
-import { convertExpense } from "@/lib/financeConversion";
+import { convertExpense, orderedCurrencies, type CurrencyCode } from "@/lib/financeConversion";
+import { DEFAULT_USD_TO_CNY_RATE, getCachedUsdCnyRate, loadUsdCnyRate } from "@/lib/subscriptionExchangeRate";
 import ActionButton from "@/vendor/uiarc/registry/components/action-button/action-button";
 import AnimatedCounter from "@/vendor/uiarc/registry/components/animated-counter/animated-counter";
 import BottomSheet from "@/components/arc/OriginSheet";
@@ -65,6 +67,12 @@ interface FinanceRecord {
   notes?: string | null;
 }
 
+const CURRENCY_LABELS: Record<CurrencyCode, string> = {
+  CNY: "CNY ¥",
+  USD: "USD $",
+  JPY: "JPY ¥",
+};
+
 const toLocalISODate = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 const todayISO = () => toLocalISODate(new Date());
 const newForm = () => ({ name: "", category: "餐饮", amount: "", currency: "JPY", date: todayISO(), notes: "" });
@@ -85,7 +93,9 @@ export default function FinancePage() {
   const isMobile = useIsMobile();
   const location = useLocation();
   const openCreateFromDashboard = new URLSearchParams(location.search).get("new") === "1";
-  const now = new Date();
+  const target = useSearchTarget();
+  const date = target.get("date");
+  const now = date && /^\d{4}-\d{2}-\d{2}$/.test(date) ? new Date(date + "T12:00:00") : new Date();
   const [year, setYear] = useState(now.getFullYear());
   const [month, setMonth] = useState(now.getMonth() + 1);
   const [dialogOpen, setDialogOpen] = useState(openCreateFromDashboard);
@@ -96,7 +106,7 @@ export default function FinancePage() {
   const [dateRange, setDateRange] = useState<DateRange | null>(null);
   const [activeCategory, setActiveCategory] = useState<string | null>(null);
   const [scrub, setScrub] = useState<{ value: number; label: string } | null>(null);
-  const [usdRate, setUsdRate] = useState("");
+  const [usdRate, setUsdRate] = useState<number>(() => getCachedUsdCnyRate() ?? DEFAULT_USD_TO_CNY_RATE);
   const saveInFlight = useRef(false);
   const returnFocusRef = useRef<HTMLElement | null>(null);
   const { toast } = useToast();
@@ -117,7 +127,18 @@ export default function FinancePage() {
 
   const budget = settings?.monthly_budget || 5000;
   const exchangeRate = settings?.exchange_rate_jpy_to_cny || 0.048;
-  const conversion = convertExpense(Number(form.amount), form.currency, form.currency === "USD" ? Number(usdRate) : exchangeRate, editingItem);
+  const conversion = convertExpense(Number(form.amount), form.currency, form.currency === "USD" ? usdRate : exchangeRate, editingItem);
+
+  useEffect(() => {
+    if (!dialogOpen || form.currency !== "USD") return;
+    const controller = new AbortController();
+    void loadUsdCnyRate({ signal: controller.signal })
+      .then((res) => {
+        if (!controller.signal.aborted && res.rate) setUsdRate(res.rate);
+      })
+      .catch(() => undefined);
+    return () => controller.abort();
+  }, [dialogOpen, form.currency]);
   const isSaving = saving || createMutation.isPending || updateMutation.isPending;
   const totalCny = selectedRecords.reduce((sum, record) => sum + Number(record.amount_cny), 0);
   const budgetProgress = Math.min(100, (totalCny / budget) * 100);
@@ -164,16 +185,16 @@ export default function FinancePage() {
     saveInFlight.current = false;
     setSaveCommitted(false);
     setEditingItem(null);
-    setUsdRate("");
     setForm(newForm());
   };
 
+  const [formError, setFormError] = useState("");
   const openEditor = (item: FinanceRecord | null, trigger: HTMLElement) => {
+    setFormError("");
     returnFocusRef.current = trigger;
     saveInFlight.current = false;
     setSaveCommitted(false);
     setEditingItem(item);
-    setUsdRate("");
     setForm(item ? {
       name: item.name,
       category: item.category,
@@ -192,10 +213,11 @@ export default function FinancePage() {
   };
 
   const handleSave = async () => {
+    setFormError("");
     if (saveInFlight.current || isSaving || saveCommitted) {
       throw new Error("A save is already in progress.");
     }
-    if (!form.name.trim() || !form.amount || !form.date || (form.currency === "USD" && editingItem?.currency !== "USD" && !usdRate)) {
+    if (!form.name.trim() || !form.amount || !form.date) {
       toast({ title: t("请填写必填字段", "Please fill required fields"), variant: "destructive" });
       throw new Error("Required fields are missing.");
     }
@@ -250,6 +272,8 @@ export default function FinancePage() {
           onValueChange={category => setForm(current => ({ ...current, category }))}
           options={CATEGORIES_ZH.map(category => ({ value: category, label: lang === "zh" ? category : (CATEGORIES_EN[category] || category) }))}
           placeholder={t("搜索或选择分类", "Search or select a category")}
+          emptyMessage={query => t(`没有与「${query}」匹配的分类`, `No categories match “${query}”`)}
+          renderEmpty={message => <EmptyState size="menu" className="min-h-9" title={message} />}
         />
         <div className="grid grid-cols-2 gap-3">
           <NumberField
@@ -274,21 +298,14 @@ export default function FinancePage() {
                   currency,
                   amount: currency === "JPY" && current.amount ? String(Math.round(Number(current.amount))) : current.amount,
                 }))}
-                options={[
-                  { value: "CNY", label: "CNY ¥" },
-                  { value: "JPY", label: "JPY ¥" },
-                  { value: "USD", label: "USD $" },
-                ]}
+                options={orderedCurrencies(lang).map((code) => ({
+                  value: code,
+                  label: CURRENCY_LABELS[code],
+                }))}
               />
             </ArcScope>
           </div>
         </div>
-        {form.currency === "USD" && editingItem?.currency !== "USD" && (
-          <div>
-            <label htmlFor="fin-usd-rate" className="mb-1 block text-sm font-medium">{t("人民币汇率（1 USD）", "CNY rate per USD")} *</label>
-            <input id="fin-usd-rate" className="ledger-field" type="number" min="0.000001" step="any" value={usdRate} onChange={event => setUsdRate(event.target.value)} placeholder={t("填写实际兑换汇率", "Actual exchange rate")} />
-          </div>
-        )}
         {form.currency !== "CNY" && form.amount && (
           <Paragraph className="text-xs text-muted-foreground">≈ ¥{Number.isFinite(conversion.amountCny) ? conversion.amountCny.toFixed(2) : "—"} CNY ({t("汇率", "Rate")}: {conversion.rate})</Paragraph>
         )}
@@ -302,12 +319,13 @@ export default function FinancePage() {
         </div>
       </fieldset>
       {saveCommitted && <Paragraph role="status" className="pb-1 text-sm text-muted-foreground">{t("记录已保存，关闭后可继续记账", "Record saved. Close this sheet to continue.")}</Paragraph>}
+      {formError && <p role="alert" className="text-sm text-destructive">{formError}</p>}
       <ActionButton
         label={t("保存", "Save")}
         pendingLabel={t("保存中…", "Saving…")}
         successLabel={t("已保存", "Saved")}
         onAction={handleSave}
-        onActionError={() => {}}
+        onActionError={error => setFormError(t("保存失败，请重试", "Save failed. Try again.") + " · " + (error instanceof Error ? error.message : String(error)))}
         disabled={saveCommitted}
         className="mt-4 w-full justify-center"
       />
@@ -405,7 +423,26 @@ export default function FinancePage() {
 
           <section className="space-y-2" aria-label={t("每周明细", "Weekly records")}>
             {weeklyGroups.length === 0 ? (
-              <CollectionFeedback loading={isLoading} error={error} retry={refetch}>
+              <CollectionFeedback
+                loading={isLoading}
+                error={error}
+                retry={refetch}
+                skeleton={
+                  <div className="space-y-2 animate-pulse" aria-hidden="true">
+                    {Array.from({ length: 4 }, (_, idx) => (
+                      <Card key={idx}>
+                        <CardContent className="flex items-center justify-between gap-3 p-3">
+                          <div className="flex items-center gap-2">
+                            <div className="h-4 w-32 rounded bg-muted" />
+                            <div className="h-3 w-10 rounded bg-muted/70" />
+                          </div>
+                          <div className="h-4 w-16 rounded bg-muted" />
+                        </CardContent>
+                      </Card>
+                    ))}
+                  </div>
+                }
+              >
                 <EmptyState figure={records.length === 0 ? moduleFigure.finance : undefined}
                   title={t("当前范围暂无记录", "No records in this range")}
                   hint={records.length > 0 ? t("换个日期或分类，看看其他支出。", "Try another date or category.") : t("切换日期查看，或记下一笔新支出。", "Browse another month, or add a new expense.")}
@@ -415,7 +452,7 @@ export default function FinancePage() {
             ) : weeklyGroups.map(([key, group]) => {
               const weekTotal = group.items.reduce((sum, record) => sum + Number(record.amount_cny), 0);
               return (
-                <Collapsible key={key}>
+                <Collapsible key={key} defaultOpen={group.items.some(record=>record.id === target.get("focus"))}>
                   <CollapsibleTrigger className="w-full text-left">
                     <Card className="transition-colors hover:border-primary/30">
                       <CardContent className="flex items-center justify-between gap-3 p-3">
@@ -434,7 +471,7 @@ export default function FinancePage() {
                     {group.items.map(record => {
                       const CategoryIcon = CATEGORY_ICON_MAP[record.category];
                       return (
-                        <Card key={record.id} data-continuity-origin>
+                        <Card key={record.id} data-search-id={record.id} data-continuity-origin>
                           <CardContent className="flex items-center justify-between gap-2 p-2 px-3">
                             <div className="flex min-w-0 items-center gap-2">
                               {CategoryIcon && <CategoryIcon className="h-4 w-4 shrink-0 text-muted-foreground" />}
@@ -456,6 +493,10 @@ export default function FinancePage() {
                                   prompt={t("删除这条记录？", "Delete this record?")}
                                   confirmLabel={t("删除", "Delete")}
                                   cancelLabel={t("取消", "Cancel")}
+                                  pendingLabel={t("正在删除", "Deleting")}
+                                  errorLabel={t("删除失败", "Delete failed")}
+                                  retryLabel={t("重试", "Retry")}
+                                  resultTimeout={0}
                                   doneLabel={t("已删除", "Deleted")}
                                   onConfirm={() => deleteMutation.mutateAsync(record.id)}
                                 />

@@ -3,6 +3,8 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const REQUEST_TIMEOUT_MS = 8_000;
 const RATE_URL = "https://api.frankfurter.dev/v2/rate/usd/cny";
 
+export const DEFAULT_USD_TO_CNY_RATE = 7.2;
+
 type StorageLike = Pick<Storage, "getItem" | "setItem">;
 type RateSource = "live" | "cache" | "stale-cache" | "unavailable";
 
@@ -51,6 +53,10 @@ function readCache(storage: StorageLike | undefined): CachedRate | null {
 
 function result(cache: CachedRate, source: Exclude<RateSource, "unavailable">): UsdCnyRate {
   return { rate: cache.rate, date: cache.date, source };
+}
+
+export function getCachedUsdCnyRate(storage = browserStorage()): number | null {
+  return readCache(storage)?.rate ?? null;
 }
 
 export async function loadUsdCnyRate({

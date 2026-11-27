@@ -12,6 +12,7 @@ const fixture = vi.hoisted(() => {
     update: vi.fn(),
     remove: vi.fn(),
     toast: vi.fn(),
+    lang: "zh" as "zh" | "en",
     records: [
       { id: "outside", name: "午餐", category: "餐饮", currency: "CNY", amount: 10, amount_cny: 10, exchange_rate: 1, date: `${prefix}-12` },
       { id: "start", name: "通勤", category: "交通", currency: "CNY", amount: 20, amount_cny: 20, exchange_rate: 1, date: `${prefix}-15` },
@@ -21,7 +22,7 @@ const fixture = vi.hoisted(() => {
 });
 
 vi.mock("@/components/AppLayout", () => ({ AppLayout: ({ children, actions }: { children: ReactNode; actions?: ReactNode }) => <main>{actions}{children}</main> }));
-vi.mock("@/contexts/LanguageContext", () => ({ useLang: () => ({ lang: "zh", t: (zh: string) => zh }) }));
+vi.mock("@/contexts/LanguageContext", () => ({ useLang: () => ({ lang: fixture.lang, t: (zh: string, en: string) => fixture.lang === "zh" ? zh : en }) }));
 vi.mock("@/hooks/use-toast", () => ({ useToast: () => ({ toast: fixture.toast }) }));
 vi.mock("@/hooks/useData", () => ({
   financeHooks: {
@@ -36,9 +37,10 @@ vi.mock("@/hooks/useData", () => ({
 const originalRecords = [...fixture.records];
 afterEach(() => {
   cleanup();
-  fixture.records = [...originalRecords];
-  vi.useRealTimers();
-});
+    fixture.records = [...originalRecords];
+    fixture.lang = "zh";
+    vi.useRealTimers();
+  });
 
 function renderFinance() {
   return render(<MemoryRouter><FinancePage /></MemoryRouter>);
@@ -233,5 +235,38 @@ describe("Finance UIArc date range", () => {
 
     fireEvent.click(saveButton);
     expect(fixture.create).toHaveBeenCalledTimes(1);
+  });
+
+  it("saves USD expenses automatically without asking for a manual rate and orders currencies by language", async () => {
+    fixture.create.mockResolvedValueOnce({
+      id: "usd-created", name: "Cloud", category: "通讯/订阅", currency: "USD", amount: 10, amount_cny: 72, exchange_rate: 7.2, date: isoDate(21),
+    });
+    renderFinance();
+
+    fireEvent.click(screen.getByRole("button", { name: "记一笔" }));
+    const zhGroup = screen.getByRole("group", { name: "货币" });
+    expect(within(zhGroup).getAllByRole("button").map((el) => el.textContent)).toEqual(["CNY ¥", "USD $", "JPY ¥"]);
+
+    fireEvent.click(within(zhGroup).getByRole("button", { name: "USD $" }));
+    expect(screen.queryByLabelText(/人民币汇率|CNY rate/i)).not.toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("名称 *"), { target: { value: "Cloud" } });
+    fireEvent.change(screen.getByLabelText("金额 *"), { target: { value: "10" } });
+    fireEvent.click(screen.getByRole("button", { name: "保存" }));
+
+    await waitFor(() => expect(fixture.create).toHaveBeenCalledWith(expect.objectContaining({
+      name: "Cloud",
+      currency: "USD",
+      amount: 10,
+      amount_cny: 72,
+      exchange_rate: 7.2,
+    })));
+
+    cleanup();
+    fixture.lang = "en";
+    renderFinance();
+    fireEvent.click(screen.getByRole("button", { name: "Add Expense" }));
+    const enGroup = screen.getByRole("group", { name: "Currency" });
+    expect(within(enGroup).getAllByRole("button").map((el) => el.textContent)).toEqual(["USD $", "JPY ¥", "CNY ¥"]);
   });
 });
