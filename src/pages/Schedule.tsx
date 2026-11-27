@@ -1,7 +1,15 @@
+import { Loader2 as SaveSpinner } from "lucide-react";
+import { useDelayedBusy } from "@/hooks/useDelayedBusy";
+import { useReadFeedback } from "@/hooks/useReadFeedback";
+import { ReadFailure } from "@/components/ui/read-failure";
+import { EmptyState } from "@/components/ui/empty-state";
+import { Skeleton } from "@/components/ui/skeleton";
+import { AnimatePresence } from "motion/react";
 import { useWarehouseProjectTasks } from "@/hooks/useProjectToday";
 import { Heading, Paragraph } from "@/components/ui/typography";
 import { useState, useRef, useCallback, useMemo, useEffect, useLayoutEffect } from "react";
-import { CONTINUITY_EASE, continuityDurationMs, continuousMotionAllowed } from "@/lib/continuity";
+import { continuityDurationMs, continuousMotionAllowed } from "@/lib/continuity";
+import { cssCurve } from "@/lib/motion-tokens";
 import { useLocation } from "react-router-dom";
 import { useLang } from "@/contexts/LanguageContext";
 import { AppLayout } from "@/components/AppLayout";
@@ -27,14 +35,28 @@ import { DayColumn } from "@/components/schedule/DayColumn";
 import { MonthView } from "@/components/schedule/MonthView";
 import { HOUR_HEIGHT, VISIBLE_START, TOTAL_HOURS, IMPORTANCE_COLORS, timeToY } from "@/components/schedule/EventBlock";
 
-/* Event colors derive from the app's --cat-* tokens so they adapt to dark mode;
-   legacy records may still carry raw hexes picked before this palette. */
+/* Event colors derive from the app's --sched-* breezy tokens so they adapt to dark mode;
+   legacy records may still carry --cat-* tokens or raw hexes picked before this palette. */
 const SCHEDULE_COLORS = [
-  "hsl(var(--cat-red))", "hsl(var(--cat-orange))", "hsl(var(--cat-yellow))", "hsl(var(--cat-green))",
-  "hsl(var(--cat-teal))", "hsl(var(--cat-blue))", "hsl(var(--cat-purple))", "hsl(var(--muted-foreground))",
+  "hsl(var(--sched-sky))",
+  "hsl(var(--sched-mint))",
+  "hsl(var(--sched-sage))",
+  "hsl(var(--sched-lavender))",
+  "hsl(var(--sched-peach))",
+  "hsl(var(--sched-butter))",
+  "hsl(var(--sched-coral))",
+  "hsl(var(--sched-stone))",
 ];
 
 const SCHEDULE_COLOR_NAMES: Record<string, { zh: string; en: string }> = {
+  "hsl(var(--sched-sky))": { zh: "晴空蓝", en: "Sky" },
+  "hsl(var(--sched-mint))": { zh: "薄荷青", en: "Mint" },
+  "hsl(var(--sched-sage))": { zh: "鼠尾草绿", en: "Sage" },
+  "hsl(var(--sched-lavender))": { zh: "薰衣草紫", en: "Lavender" },
+  "hsl(var(--sched-peach))": { zh: "蜜桃杏", en: "Peach" },
+  "hsl(var(--sched-butter))": { zh: "奶油黄", en: "Butter" },
+  "hsl(var(--sched-coral))": { zh: "珊瑚粉", en: "Coral" },
+  "hsl(var(--sched-stone))": { zh: "暖雾灰", en: "Stone" },
   "hsl(var(--cat-red))": { zh: "红色", en: "Red" },
   "hsl(var(--cat-orange))": { zh: "橙色", en: "Orange" },
   "hsl(var(--cat-yellow))": { zh: "黄色", en: "Yellow" },
@@ -45,7 +67,7 @@ const SCHEDULE_COLOR_NAMES: Record<string, { zh: string; en: string }> = {
   "hsl(var(--muted-foreground))": { zh: "石灰色", en: "Stone" },
 };
 
-type ViewMode = "1day" | "3day" | "week" | "month";
+type ViewMode = "1day" | "4day" | "week" | "month";
 
 type TaskSource = { kind: "project" | "todo"; id: string; title: string; label: string };
 
@@ -128,7 +150,7 @@ export default function SchedulePage() {
     if (typeof window !== "undefined" && window.matchMedia("(max-width: 767px)").matches) {
       return "1day";
     }
-    return "3day";
+    return "4day";
   });
   const [dialogOpen, setDialogOpen] = useState(openCreateFromDashboard);
   const [editingItem, setEditingItem] = useState<any>(null);
@@ -153,14 +175,14 @@ export default function SchedulePage() {
         { opacity: 0.45, transform: `translate3d(${dx}px, ${dy}px, 0)` },
         { opacity: 1, transform: "translate3d(0, 0, 0)" },
       ],
-      { duration: continuityDurationMs("inScreen"), easing: CONTINUITY_EASE },
+      { duration: continuityDurationMs("inScreen"), easing: cssCurve.inOut },
     );
     return () => anim.cancel();
   }, [baseDate, viewMode]);
 
   const days = useMemo(() => {
     if (viewMode === "1day") return [baseDate];
-    if (viewMode === "3day") return [baseDate, addDays(baseDate, 1), addDays(baseDate, 2)];
+    if (viewMode === "4day") return [baseDate, addDays(baseDate, 1), addDays(baseDate, 2), addDays(baseDate, 3)];
     if (viewMode === "week") {
       const start = startOfWeek(baseDate, { weekStartsOn: 1 });
       return Array.from({ length: 7 }, (_, i) => addDays(start, i));
@@ -169,16 +191,29 @@ export default function SchedulePage() {
   }, [baseDate, viewMode]);
 
   const rangeStart = useMemo(() => {
-    if (viewMode === "month") { const d = startOfMonth(baseDate); d.setHours(0, 0, 0, 0); return d; }
+    if (viewMode === "month") {
+      const d = startOfWeek(startOfMonth(baseDate), { weekStartsOn: 1 });
+      d.setHours(0, 0, 0, 0);
+      return d;
+    }
     const d = new Date(days[0]); d.setHours(0, 0, 0, 0); return d;
   }, [days, viewMode, baseDate]);
 
   const rangeEnd = useMemo(() => {
-    if (viewMode === "month") { const d = endOfMonth(baseDate); d.setHours(23, 59, 59, 999); return d; }
+    if (viewMode === "month") {
+      const d = endOfWeek(endOfMonth(baseDate), { weekStartsOn: 1 });
+      d.setHours(23, 59, 59, 999);
+      return d;
+    }
     const d = new Date(days[days.length - 1]); d.setHours(23, 59, 59, 999); return d;
   }, [days, viewMode, baseDate]);
 
-  const { data: rawEvents = [], isLoading, error, refetch } = useScheduleByRange(rangeStart, rangeEnd);
+  const calendarQuery = useScheduleByRange(rangeStart, rangeEnd);
+  const { data: rawEvents = [] } = calendarQuery;
+  const calendarFeedback = useReadFeedback(calendarQuery, `schedule:${rangeStart.getTime()}:${rangeEnd.getTime()}`);
+  const hasCalendarData = calendarQuery.data !== undefined;
+  const calendarLoading = !hasCalendarData && (calendarQuery.isLoading || calendarQuery.isPaused) && !calendarFeedback.failed;
+  const calendarBlocked = !hasCalendarData && (calendarLoading || calendarFeedback.failed);
   const { data: allTodos = [] } = todoHooks.useList();
   const projectQuery = useWarehouseProjectTasks();
   const projectCards = projectQuery.data ?? [];
@@ -238,7 +273,11 @@ export default function SchedulePage() {
     });
   }, [displayEvents]);
 
+  const [saveError, setSaveError] = useState("");
+  const rangeWait = useDelayedBusy(calendarLoading, 300, 0);
+  const skeletonColumns = viewMode === "month" ? 7 : days.length;
   const resetForm = useCallback(() => {
+    setSaveError("");
     setSource(null);
     const today = format(new Date(), "yyyy-MM-dd");
     setForm({ title: "", start_date: today, start_time: "09:00", end_date: today, end_time: "10:00", importance: "普通", status: "未开始", color: "", notes: "", recurrence_type: "none", recurrence_end_date: "", recurrence_days: [] });
@@ -246,8 +285,10 @@ export default function SchedulePage() {
 
   const savingRef = useRef(false);
   const [saving, setSaving] = useState(false);
+  const showSaveWait = useDelayedBusy(saving);
   const handleSave = async () => {
     if (savingRef.current) return;
+    setSaveError("");
     if (!form.title.trim() || !form.start_date || !form.end_date || !form.start_time || !form.end_time) {
       toast({ title: t("请填写标题和时间", "Please fill in title and time"), variant: "destructive" }); return;
     }
@@ -349,7 +390,7 @@ export default function SchedulePage() {
         }
       }
       setDialogOpen(false); setEditingItem(null); resetForm();
-    } catch (e: any) { toast({ title: t("保存失败", "Save failed"), description: e.message, variant: "destructive" }); }
+    } catch (e: any) { setSaveError(t("保存失败，请重试", "Save failed. Try again.") + " · " + e.message); }
     finally { savingRef.current = false; setSaving(false); }
   };
 
@@ -391,8 +432,11 @@ export default function SchedulePage() {
     setDialogOpen(false); setEditingItem(null); resetForm();
   };
 
-  const handleDragEnd = useCallback((id: string, newStart: Date, newEnd: Date) => {
-    updateMutation.mutate({ id, start_time: newStart.toISOString(), end_time: newEnd.toISOString() });
+  const [failedMove, setFailedMove] = useState<{ id: string; start: Date; end: Date; reason: string } | null>(null);
+  const handleDragEnd = useCallback((id: string, start: Date, end: Date) => {
+    setFailedMove(null);
+    void updateMutation.mutateAsync({ id, start_time: start.toISOString(), end_time: end.toISOString() })
+      .catch((error: unknown) => setFailedMove({ id, start, end, reason: error instanceof Error ? error.message : String(error) }));
   }, [updateMutation]);
 
   const handleCreateAt = useCallback((start: Date, end: Date) => {
@@ -411,14 +455,14 @@ export default function SchedulePage() {
   const goBack = () => {
     pendingStepRef.current = "prev";
     if (viewMode === "1day") setBaseDate(subDays(baseDate, 1));
-    else if (viewMode === "3day") setBaseDate(subDays(baseDate, 3));
+    else if (viewMode === "4day") setBaseDate(subDays(baseDate, 4));
     else if (viewMode === "week") setBaseDate(subWeeks(baseDate, 1));
     else setBaseDate(subMonths(baseDate, 1));
   };
   const goForward = () => {
     pendingStepRef.current = "next";
     if (viewMode === "1day") setBaseDate(addDays(baseDate, 1));
-    else if (viewMode === "3day") setBaseDate(addDays(baseDate, 3));
+    else if (viewMode === "4day") setBaseDate(addDays(baseDate, 4));
     else if (viewMode === "week") setBaseDate(addWeeks(baseDate, 1));
     else setBaseDate(addMonths(baseDate, 1));
   };
@@ -452,7 +496,7 @@ export default function SchedulePage() {
     ? "grid-cols-[40px_repeat(7,1fr)]"
     : viewMode === "1day"
     ? "grid-cols-[50px_1fr]"
-    : "grid-cols-[50px_1fr_1fr_1fr]";
+    : "grid-cols-[50px_repeat(4,1fr)]";
 
   // Check if editing item is part of a series
   const editingIsSeries = editingItem && (() => {
@@ -463,7 +507,7 @@ export default function SchedulePage() {
 
   const eventActions = (
     <div className="flex gap-2">
-      <Button onClick={handleSave} disabled={saving} className="flex-1">{t("保存", "Save")}{editingIsSeries ? t("（整个系列）", " (entire series)") : ""}</Button>
+      <Button onClick={handleSave} aria-busy={saving} aria-disabled={saving} className="flex-1">{showSaveWait && <SaveSpinner aria-hidden="true" className="h-4 w-4 animate-spin motion-reduce:animate-none" />}{t("保存", "Save")}{editingIsSeries ? t("（整个系列）", " (entire series)") : ""}</Button>
       {editingItem && (
         <ConfirmMorph
           className="confirm-quiet"
@@ -473,6 +517,10 @@ export default function SchedulePage() {
           prompt={editingIsSeries ? t("删除整个重复系列？", "Delete the entire series?") : t("删除这个事件？", "Delete this event?")}
           confirmLabel={t("删除", "Delete")}
           cancelLabel={t("取消", "Cancel")}
+          pendingLabel={t("正在删除", "Deleting")}
+          errorLabel={t("删除失败", "Delete failed")}
+          retryLabel={t("重试", "Retry")}
+          resultTimeout={0}
           doneLabel={t("已删除", "Deleted")}
           onConfirm={handleDelete}
         />
@@ -482,6 +530,7 @@ export default function SchedulePage() {
 
   const eventForm = (
     <div className="space-y-3">
+      {saveError && <p role="alert" className="text-sm text-destructive">{saveError}</p>}
       {projectQuery.error && <p role="alert" className="text-xs text-muted-foreground">{t("项目列表暂时无法读取", "Project tasks unavailable")} <button type="button" onClick={() => void projectQuery.refetch()}>{t("重试", "Retry")}</button></p>}
       {source ? (
         <div className="flex items-center gap-2 rounded-md bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
@@ -490,6 +539,10 @@ export default function SchedulePage() {
         </div>
       ) : (incompleteTodos.length > 0 || projectCards.length > 0) && (
         <Combobox id="quick-todo-select" label={t("从代办仓库选择", "Choose from Task Library")} placeholder={t("搜索个人待办或项目任务…", "Search tasks…")}
+          emptyMessage={query => query.trim()
+            ? t(`没有与「${query}」匹配的任务`, `No tasks match “${query}”`)
+            : t("没有可关联的任务", "No tasks available to link")}
+          renderEmpty={message => <EmptyState size="menu" className="min-h-9" title={message} />}
           onValueChange={value => {
             const item = sources.get(value);
             if (!item) return;
@@ -571,7 +624,11 @@ export default function SchedulePage() {
             ×
           </button>
         </div>
-        <span className="text-[11px] text-muted-foreground mt-1 block">{form.color || t("默认颜色", "Default color")}</span>
+        <span className="text-[11px] text-muted-foreground mt-1 block">
+          {form.color
+            ? (SCHEDULE_COLOR_NAMES[form.color] ? (lang === "zh" ? SCHEDULE_COLOR_NAMES[form.color].zh : SCHEDULE_COLOR_NAMES[form.color].en) : form.color)
+            : t("默认（随重要性柔和配色）", "Default (soft palette by importance)")}
+        </span>
       </div>
       {/* Recurrence */}
       <div className="space-y-1.5">
@@ -629,7 +686,13 @@ export default function SchedulePage() {
             {t("日程计划", "Schedule")}
           </Heading>
           <Button variant="secondary" size="icon" className="h-8 w-8" onClick={goBack} aria-label={t("上一页", "Previous")}><ChevronLeft className="h-4 w-4" /></Button>
-          <Button variant="secondary" size="sm" className="h-8" onClick={goToday}>{t("今天", "Today")}</Button>
+          <Button variant="secondary" size="sm" className="h-8" onClick={goToday}>
+            {viewMode === "week"
+              ? t("本周", "This Week")
+              : viewMode === "month"
+              ? t("本月", "This Month")
+              : t("今天", "Today")}
+          </Button>
           <Button variant="secondary" size="icon" className="h-8 w-8" onClick={goForward} aria-label={t("下一页", "Next")}><ChevronRight className="h-4 w-4" /></Button>
           <span className="text-sm font-medium text-foreground min-w-[100px]">{headerLabel}</span>
           <div className="flex-1" />
@@ -637,7 +700,7 @@ export default function SchedulePage() {
           <ArcScope>
             <SegmentedControl label={t("日程视图", "Schedule view")} value={viewMode} onValueChange={value => { pendingStepRef.current = "mode"; setViewMode(value as ViewMode); }} options={[
               { value: "1day", label: t("日", "Day") },
-              { value: "3day", label: t("3天", "3 Day") },
+              { value: "4day", label: t("4天", "4 Day") },
               { value: "week", label: t("周", "Week") },
               { value: "month", label: t("月", "Month") },
             ]} />
@@ -660,80 +723,118 @@ export default function SchedulePage() {
           {eventForm}
         </BottomSheet>
 
-        {error && !isLoading && (
-          <div role="alert" className="flex items-center justify-between gap-2 rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-xs text-destructive shrink-0">
-            <span>{t("日程加载失败", "Failed to load schedule")}</span>
-            <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={() => void refetch()}>{t("重试", "Retry")}</Button>
-          </div>
-        )}
-
-        {/* Month View */}
-        {viewMode === "month" ? (
-          <div ref={calendarStageRef} className="flex-1 min-h-0 overflow-y-auto [scrollbar-gutter:stable]">
-            <MonthView baseDate={baseDate} events={displayEvents} onEdit={openEdit} onCreateAt={handleCreateAt} />
-          </div>
-        ) : (
-          /* Day/Week Grid View — fills remaining viewport height and scrolls internally */
-          <div ref={calendarStageRef} className="flex-1 min-h-0 flex flex-col border border-border rounded-lg overflow-hidden bg-card overflow-x-auto">
-            <div className="flex flex-1 min-h-0 flex-col min-w-[600px] sm:min-w-0">
-              {/* Day headers */}
-              <div className={`grid ${gridCols} shrink-0 overflow-hidden [scrollbar-gutter:stable] border-b border-border bg-muted/40`}>
-                <div className="p-2 text-xs text-muted-foreground" />
-                {days.map((d) => {
-                  const isToday = format(d, "yyyy-MM-dd") === todayStr;
-                  return (
-                    <div key={d.toISOString()} className={`p-1.5 text-center border-l ${isToday ? "border-cat-blue/30 bg-cat-blue-bg/50" : "border-border"}`}>
-                      <div className={`text-[11px] ${isToday ? "text-cat-blue font-semibold" : "text-muted-foreground"}`}>
-                        {format(d, "EEE", { locale: lang === "zh" ? zhCN : undefined })}
-                      </div>
-                      <div className={`text-xs font-medium ${isToday ? "bg-cat-blue text-primary-foreground rounded-full w-6 h-6 flex items-center justify-center mx-auto" : "text-foreground"}`}>
-                        {format(d, "dd")}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-
-              {/* Scrollable time grid */}
-              <div ref={scrollRef} className="flex-1 min-h-0 overflow-y-auto [scrollbar-gutter:stable] relative">
-                <div className={`grid ${gridCols} pt-2 pb-2`} style={{ height: `${TOTAL_HOURS * HOUR_HEIGHT + 16}px` }}>
-                  {/* Time gutter */}
-                  <div className="relative">
-                    {Array.from({ length: TOTAL_HOURS + 1 }).map((_, i) => (
-                      <div key={i} className="absolute right-1 text-[11px] text-muted-foreground"
-                        style={{ top: `${i * HOUR_HEIGHT + 8 - 5}px`, lineHeight: "1" }}>
-                        {`${String(i + VISIBLE_START).padStart(2, "0")}:00`}
+        {failedMove && <div role="alert" className="text-sm text-destructive">{t("日程移动失败", "Could not move event")} · {failedMove.reason} <Button size="sm" variant="ghost" onClick={() => handleDragEnd(failedMove.id, failedMove.start, failedMove.end)}>{t("重试", "Retry")}</Button></div>}
+        <section ref={calendarStageRef} aria-label={t("日程内容", "Calendar content")} className="relative flex min-h-0 flex-1 flex-col">
+          {hasCalendarData && calendarFeedback.failed && (
+            <ReadFailure className="shrink-0 px-2" size="row" title={t("当前日程暂时无法读取", "Couldn't load this calendar view")} {...calendarFeedback} />
+          )}
+          {calendarLoading && (
+            <div role="status" aria-busy="true" aria-label={t("正在读取日程", "Loading the calendar")} className="absolute inset-0 flex flex-col overflow-hidden rounded-lg border bg-card">
+              {rangeWait && (
+                <div aria-hidden="true" className="grid flex-1 grid-rows-[auto_1fr]">
+                  <div className="flex border-b bg-muted/40 p-2">
+                    {Array.from({ length: skeletonColumns }, (_, index) => (
+                      <div key={index} className="flex flex-1 justify-center"><Skeleton className="h-3 w-8" /></div>
+                    ))}
+                  </div>
+                  <div className="grid grid-rows-6 divide-y divide-border">
+                    {Array.from({ length: 6 }, (_, index) => (
+                      <div className="flex min-h-0 divide-x divide-border" key={index}>
+                        {Array.from({ length: skeletonColumns }, (_, column) => (
+                          <div key={column} className="flex-1 p-2">
+                            {(index + column) % 3 === 1 && <Skeleton className="h-5 w-4/5" />}
+                          </div>
+                        ))}
                       </div>
                     ))}
                   </div>
-
-                  {days.map((day) => (
-                    <DayColumn key={day.toISOString()} day={day} events={getEventsForDay(day)}
-                      isToday={format(day, "yyyy-MM-dd") === todayStr}
-                      onEdit={openEdit} onDragEnd={handleDragEnd} onCreateAt={handleCreateAt} />
-                  ))}
-
-                  {/* Current time line */}
-                  {todayDayIndex >= 0 && nowY >= 0 && nowY <= TOTAL_HOURS * HOUR_HEIGHT && (
-                    <div className="absolute pointer-events-none"
-                      style={{ top: `${nowY}px`, left: viewMode === "week" ? "40px" : "50px", right: 0, zIndex: 20 }}>
-                      <div className="relative w-full">
-                        <div className="absolute h-[2px] bg-destructive"
-                          style={{
-                            left: `${(todayDayIndex / days.length) * 100}%`,
-                            width: `${100 / days.length}%`,
-                          }}>
-                          <div className="absolute -left-1 -top-[3px] w-2 h-2 rounded-full bg-destructive" />
-                          <div className="absolute -right-1 -top-[3px] w-2 h-2 rounded-full bg-destructive" />
+                </div>
+              )}
+            </div>
+          )}
+          <AnimatePresence>
+            {calendarBlocked && calendarFeedback.failed && (
+              <ReadFailure
+                key="calendar-failure"
+                className="absolute inset-0 z-10 overflow-y-auto rounded-lg border bg-card"
+                size="page"
+                title={t("当前日程暂时无法读取", "Couldn't load this calendar view")}
+                hint={t("已有事件已保留。", "Your saved events are still there.")}
+                {...calendarFeedback}
+              />
+            )}
+          </AnimatePresence>
+          <div className={`flex min-h-0 flex-1 flex-col ${calendarBlocked ? "invisible" : ""}`} inert={calendarBlocked}>
+            {/* Month View */}
+            {viewMode === "month" ? (
+              <div className="flex-1 min-h-0 flex flex-col">
+                <MonthView baseDate={baseDate} events={displayEvents} onEdit={openEdit} onCreateAt={handleCreateAt} />
+              </div>
+            ) : (
+              /* Day/Week Grid View — fills remaining viewport height and scrolls internally */
+              <div className="flex-1 min-h-0 flex flex-col border border-border rounded-lg overflow-hidden bg-card overflow-x-auto">
+                <div className="flex flex-1 min-h-0 flex-col min-w-[600px] sm:min-w-0">
+                  {/* Day headers */}
+                  <div className={`grid ${gridCols} shrink-0 overflow-hidden [scrollbar-gutter:stable] border-b border-border bg-muted/40`}>
+                    <div className="p-2 text-xs text-muted-foreground" />
+                    {days.map((d) => {
+                      const isToday = format(d, "yyyy-MM-dd") === todayStr;
+                      return (
+                        <div key={d.toISOString()} className={`p-1.5 text-center border-l ${isToday ? "border-cat-blue/30 bg-cat-blue-bg/50" : "border-border"}`}>
+                          <div className={`text-[11px] ${isToday ? "text-cat-blue font-semibold" : "text-muted-foreground"}`}>
+                            {format(d, "EEE", { locale: lang === "zh" ? zhCN : undefined })}
+                          </div>
+                          <div className={`text-xs font-medium ${isToday ? "bg-cat-blue text-primary-foreground rounded-full w-6 h-6 flex items-center justify-center mx-auto" : "text-foreground"}`}>
+                            {format(d, "dd")}
+                          </div>
                         </div>
+                      );
+                    })}
+                  </div>
+
+                  {/* Scrollable time grid */}
+                  <div ref={scrollRef} className="flex-1 min-h-0 overflow-y-auto [scrollbar-gutter:stable] relative">
+                    <div className={`grid ${gridCols} pt-2 pb-2`} style={{ height: `${TOTAL_HOURS * HOUR_HEIGHT + 16}px` }}>
+                      {/* Time gutter */}
+                      <div className="relative">
+                        {Array.from({ length: TOTAL_HOURS + 1 }).map((_, i) => (
+                          <div key={i} className="absolute right-1 text-[11px] text-muted-foreground"
+                            style={{ top: `${i * HOUR_HEIGHT + 8 - 5}px`, lineHeight: "1" }}>
+                            {`${String((i + VISIBLE_START) % 24).padStart(2, "0")}:00`}
+                          </div>
+                        ))}
                       </div>
+
+                      {days.map((day, idx) => (
+                        <DayColumn key={day.toISOString()} day={day} events={getEventsForDay(day)}
+                          isToday={format(day, "yyyy-MM-dd") === todayStr}
+                          isLastColumn={idx === days.length - 1}
+                          onEdit={openEdit} onDragEnd={handleDragEnd} onCreateAt={handleCreateAt} />
+                      ))}
+
+                      {/* Current time line */}
+                      {todayDayIndex >= 0 && nowY >= 0 && nowY <= TOTAL_HOURS * HOUR_HEIGHT && (
+                        <div className="absolute pointer-events-none"
+                          style={{ top: `${nowY}px`, left: viewMode === "week" ? "40px" : "50px", right: 0, zIndex: 20 }}>
+                          <div className="relative w-full">
+                            <div className="absolute h-[2px] bg-destructive"
+                              style={{
+                                left: `${(todayDayIndex / days.length) * 100}%`,
+                                width: `${100 / days.length}%`,
+                              }}>
+                              <div className="absolute -left-1 -top-[3px] w-2 h-2 rounded-full bg-destructive" />
+                              <div className="absolute -right-1 -top-[3px] w-2 h-2 rounded-full bg-destructive" />
+                            </div>
+                          </div>
+                        </div>
+                      )}
                     </div>
-                  )}
+                  </div>
                 </div>
               </div>
-            </div>
+            )}
           </div>
-        )}
+        </section>
       </div>
     </AppLayout>
   );

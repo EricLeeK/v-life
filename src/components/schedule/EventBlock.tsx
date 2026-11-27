@@ -1,5 +1,6 @@
 import { useRef, useCallback } from "react";
 import { format, isBefore, isEqual } from "date-fns";
+import { Check } from "lucide-react";
 
 const HOUR_HEIGHT = 60;
 const VISIBLE_START = 0;
@@ -8,7 +9,10 @@ const TOTAL_HOURS = VISIBLE_END - VISIBLE_START;
 const SNAP_MINUTES = 15;
 
 const IMPORTANCE_COLORS: Record<string, string> = {
-  "紧急": "hsl(var(--cat-red))", "重要": "hsl(var(--cat-orange))", "普通": "hsl(var(--cat-blue))", "低": "hsl(var(--muted-foreground))"
+  "紧急": "hsl(var(--sched-coral))",
+  "重要": "hsl(var(--sched-peach))",
+  "普通": "hsl(var(--sched-sky))",
+  "低": "hsl(var(--sched-stone))",
 };
 
 export { HOUR_HEIGHT, VISIBLE_START, VISIBLE_END, TOTAL_HOURS, SNAP_MINUTES, IMPORTANCE_COLORS };
@@ -30,12 +34,7 @@ export function yToTime(y: number, dayDate: Date): Date {
   return d;
 }
 
-export function EventBlock({ event, day, onEdit, onDragEnd }: {
-  event: any;
-  day?: Date;
-  onEdit: (e: any) => void;
-  onDragEnd: (id: string, newStart: Date, newEnd: Date) => void;
-}) {
+export function clipEventToDay(event: { start_time: string; end_time: string }, day?: Date) {
   const eventStart = new Date(event.start_time);
   const eventEnd = new Date(event.end_time);
   const dayStart = day ? new Date(day) : null;
@@ -44,17 +43,45 @@ export function EventBlock({ event, day, onEdit, onDragEnd }: {
   if (dayEnd) dayEnd.setDate(dayEnd.getDate() + 1);
   const startDate = dayStart && isBefore(eventStart, dayStart) ? dayStart : eventStart;
   const endDate = dayEnd && isBefore(dayEnd, eventEnd) ? dayEnd : eventEnd;
-  // A malformed or zero-length record should never create a negative block.
   const safeEndDate = isBefore(endDate, startDate) || isEqual(endDate, startDate)
     ? new Date(startDate.getTime() + SNAP_MINUTES * 60 * 1000)
     : endDate;
-  const color = event.color || IMPORTANCE_COLORS[event.importance || "普通"] || "hsl(var(--cat-blue))";
+  return { eventStart, eventEnd, dayEnd, startDate, safeEndDate };
+}
+
+export function EventBlock({
+  event,
+  day,
+  onEdit,
+  onDragEnd,
+  leftPct = 0,
+  widthPct = 100,
+  zOrder = 10,
+  rightInset = 0,
+}: {
+  event: any;
+  day?: Date;
+  onEdit: (e: any) => void;
+  onDragEnd: (id: string, newStart: Date, newEnd: Date) => void;
+  leftPct?: number;
+  widthPct?: number;
+  zOrder?: number;
+  rightInset?: number;
+}) {
+  const { eventStart, eventEnd, dayEnd, startDate, safeEndDate } = clipEventToDay(event, day);
+  const color = event.color || IMPORTANCE_COLORS[event.importance || "普通"] || "hsl(var(--sched-sky))";
 
   const top = timeToY(startDate);
   const bottom = dayEnd && safeEndDate.getTime() === dayEnd.getTime()
     ? TOTAL_HOURS * HOUR_HEIGHT
     : timeToY(safeEndDate);
   const height = Math.max(bottom - top, HOUR_HEIGHT / 4);
+
+  const isCompleted = event.status === "已完成";
+  const isCancelled = event.status === "已取消";
+  const isInProgress = event.status === "进行中";
+  const isCompact = height <= 30;
+  const isTall = height >= 68;
 
   const dragState = useRef<{ mode: "move" | "resize"; startY: number; origTop: number; origHeight: number; dragged: boolean } | null>(null);
   const blockRef = useRef<HTMLDivElement>(null);
@@ -95,7 +122,7 @@ export function EventBlock({ event, day, onEdit, onDragEnd }: {
           const newStart = yToTime(newTop, dayDate);
           const newEnd = new Date(newStart.getTime() + duration);
           if (blockRef.current) {
-            blockRef.current.style.transition = "top 280ms cubic-bezier(0.22, 1, 0.36, 1)";
+            blockRef.current.style.transition = "top var(--duration-md) var(--ease-spring)";
             blockRef.current.style.top = `${timeToY(newStart)}px`;
           }
           onDragEnd(event.id, newStart, newEnd);
@@ -115,19 +142,36 @@ export function EventBlock({ event, day, onEdit, onDragEnd }: {
     document.addEventListener("mouseup", onMouseUp);
   }, [top, height, startDate, eventStart, eventEnd, event, onDragEnd, onEdit]);
 
+  const isDefaultSpan = leftPct === 0 && widthPct === 100;
+  const positionStyle: React.CSSProperties = isDefaultSpan
+    ? {
+        left: "4px",
+        right: `${4 + rightInset}px`,
+      }
+    : {
+        left: `calc((100% - ${rightInset}px) * ${leftPct / 100} + 3px)`,
+        width: `calc((100% - ${rightInset}px) * ${widthPct / 100} - 6px)`,
+      };
+
+  const startStr = format(startDate, "HH:mm");
+  const endStr = format(safeEndDate, "HH:mm");
+
   return (
     <div
       ref={blockRef}
+      data-search-id={event.id}
       role="button"
       tabIndex={0}
-      aria-label={`${event.title} ${format(startDate, "HH:mm")} - ${format(safeEndDate, "HH:mm")}`}
-      className="absolute left-1 right-1 rounded-md cursor-pointer select-none overflow-hidden group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+      aria-label={`${event.title} ${startStr} - ${endStr}`}
+      className={`absolute cursor-pointer select-none motion-reduce:!transition-none group focus-visible:outline-none hover:!z-30 ${
+        height <= 20 ? "pb-[2px]" : "pb-[3px]"
+      } ${isCancelled ? "opacity-45" : isCompleted ? "opacity-65" : ""}`}
       style={{
-        top: `${top}px`, height: `${height}px`,
-        background: `color-mix(in srgb, ${color} 30%, transparent)`,
-        boxShadow: `inset 0 0 0 1px color-mix(in srgb, ${color} 45%, transparent)`,
-        zIndex: 10,
-        transition: "top 280ms cubic-bezier(0.22, 1, 0.36, 1)",
+        ...positionStyle,
+        top: `${top}px`,
+        height: `${height}px`,
+        zIndex: zOrder,
+        transition: "top var(--duration-md) var(--ease-spring)",
       }}
       onMouseDown={(e) => handleMouseDown(e, "move")}
       onKeyDown={(e) => {
@@ -138,17 +182,70 @@ export function EventBlock({ event, day, onEdit, onDragEnd }: {
         }
       }}
     >
-      <div className="px-1.5 py-0.5 overflow-hidden h-full flex flex-col">
-        <span className="text-xs font-medium truncate" style={{ color }}>{event.title}</span>
-        <span className="text-[11px] opacity-70" style={{ color }}>
-          {format(startDate, "HH:mm")} – {format(safeEndDate, "HH:mm")}
-        </span>
-      </div>
       <div
-        className="absolute bottom-0 left-0 right-0 h-2 cursor-s-resize opacity-0 group-hover:opacity-100 transition-opacity"
-        style={{ background: `color-mix(in srgb, ${color} 35%, transparent)` }}
-        onMouseDown={(e) => handleMouseDown(e, "resize")}
-      />
+        className="relative h-full w-full rounded-[7px] overflow-hidden group-focus-visible:ring-2 group-focus-visible:ring-primary"
+        style={{
+          background: `color-mix(in srgb, ${color} 13%, hsl(var(--card)))`,
+          boxShadow: `0 0 0 1.5px hsl(var(--card)), inset 0 0 0 1px color-mix(in srgb, ${color} 26%, transparent), 0 1px 2px rgba(0, 0, 0, 0.04)`,
+        }}
+      >
+        {/* Left accent bar — inset concentric with 7px corner radius */}
+        <div
+          aria-hidden="true"
+          className={`absolute left-[4px] w-[3px] rounded-full pointer-events-none ${
+            isCompact ? "top-[4px] bottom-[4px]" : "top-[6px] bottom-[6px]"
+          }`}
+          style={{ backgroundColor: color }}
+        />
+
+        {isCompact ? (
+          <div className="h-full pl-[13px] pr-2 flex items-center justify-between gap-1.5 overflow-hidden">
+            <div className="flex items-center gap-1 min-w-0">
+              {isCompleted && <Check className="h-3 w-3 shrink-0 text-muted-foreground" aria-hidden="true" />}
+              {isInProgress && (
+                <span className="h-1.5 w-1.5 rounded-full shrink-0" style={{ backgroundColor: color }} aria-hidden="true" />
+              )}
+              <span className={`text-[11px] font-semibold text-foreground truncate leading-none ${isCompleted || isCancelled ? "line-through text-muted-foreground" : ""}`}>
+                {event.title}
+              </span>
+            </div>
+            <span className="text-[10px] font-mono-data tabular-nums text-muted-foreground shrink-0 leading-none">
+              {startStr}
+            </span>
+          </div>
+        ) : (
+          <div className="h-full pl-[13px] pr-2 py-1.5 flex flex-col gap-0.5 overflow-hidden">
+            <div className="flex items-center gap-1 min-w-0">
+              {isCompleted && <Check className="h-3 w-3 shrink-0 text-muted-foreground" aria-hidden="true" />}
+              {isInProgress && (
+                <span className="h-1.5 w-1.5 rounded-full shrink-0" style={{ backgroundColor: color }} aria-hidden="true" />
+              )}
+              <span className={`text-xs font-semibold text-foreground truncate leading-tight ${isCompleted || isCancelled ? "line-through text-muted-foreground" : ""}`}>
+                {event.title}
+              </span>
+            </div>
+            <span className="text-[11px] font-mono-data tabular-nums text-muted-foreground leading-tight truncate">
+              {startStr} – {endStr}
+            </span>
+            {isTall && event.notes && (
+              <p className="text-[11px] text-muted-foreground/85 leading-snug line-clamp-2 mt-0.5">
+                {event.notes}
+              </p>
+            )}
+          </div>
+        )}
+
+        {/* Subtle centered resize pill */}
+        <div
+          className="absolute bottom-0 left-0 right-0 h-2.5 cursor-s-resize flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
+          onMouseDown={(e) => handleMouseDown(e, "resize")}
+        >
+          <span
+            className="w-7 h-[3px] rounded-full"
+            style={{ backgroundColor: `color-mix(in srgb, ${color} 55%, transparent)` }}
+          />
+        </div>
+      </div>
     </div>
   );
 }

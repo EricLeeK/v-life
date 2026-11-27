@@ -1,16 +1,140 @@
-import { useRef, useCallback } from "react";
-import { EventBlock, HOUR_HEIGHT, TOTAL_HOURS, yToTime } from "./EventBlock";
+import { useRef, useCallback, useMemo } from "react";
+import { EventBlock, HOUR_HEIGHT, TOTAL_HOURS, clipEventToDay, timeToY, yToTime } from "./EventBlock";
 
-export function DayColumn({ day, events, onEdit, onDragEnd, onCreateAt, isToday }: {
+interface PositionedEvent {
+  event: any;
+  leftPct: number;
+  widthPct: number;
+  zOrder: number;
+}
+
+// Minimum vertical clearance (in px, 1px = 1min at HOUR_HEIGHT=60) before a later
+// overlapping event can cascade from the left instead of splitting side-by-side.
+const HEADER_CLEARANCE_PX = 40;
+const CASCADE_STEP_PCT = 7;
+
+function layoutOverlappingEvents(events: any[], day: Date): PositionedEvent[] {
+  if (events.length === 0) return [];
+  if (events.length === 1) {
+    return [{ event: events[0], leftPct: 0, widthPct: 100, zOrder: 10 }];
+  }
+
+  const items = events.map((event) => {
+    const { dayEnd, startDate, safeEndDate } = clipEventToDay(event, day);
+    const start = timeToY(startDate);
+    const rawEnd = dayEnd && safeEndDate.getTime() === dayEnd.getTime()
+      ? TOTAL_HOURS * HOUR_HEIGHT
+      : timeToY(safeEndDate);
+    const end = Math.max(rawEnd, start + HOUR_HEIGHT / 4);
+    return { event, start, end, col: 0 };
+  });
+
+  items.sort((a, b) => a.start - b.start || (b.end - b.start) - (a.end - a.start));
+
+  const results: PositionedEvent[] = [];
+  let cluster: typeof items = [];
+  let clusterMaxEnd = -1;
+
+  const overlaps = (a: typeof items[number], b: typeof items[number]) =>
+    a.start < b.end - 0.5 && b.start < a.end - 0.5;
+
+  const flushCluster = () => {
+    if (cluster.length === 0) return;
+    const colEnds: number[] = [];
+
+    for (const item of cluster) {
+      let col = colEnds.findIndex((endY) => endY <= item.start + 0.5);
+      if (col === -1) {
+        col = colEnds.length;
+        colEnds.push(item.end);
+      } else {
+        colEnds[col] = item.end;
+      }
+      item.col = col;
+    }
+
+    const totalCols = Math.max(1, colEnds.length);
+
+    // 1. Compute left offset per item (Google Calendar cascade vs side-by-side)
+    const lefts = new Map<typeof items[number], number>();
+    for (const item of cluster) {
+      if (item.col === 0) {
+        lefts.set(item, 0);
+        continue;
+      }
+      const earlierColNeighbors = cluster.filter(
+        (other) => other !== item && other.col < item.col && overlaps(item, other),
+      );
+      const needsSideBySide = earlierColNeighbors.some(
+        (other) => other.start > item.start + 0.5 || item.start - other.start < HEADER_CLEARANCE_PX,
+      );
+      const leftPct = needsSideBySide
+        ? (item.col / totalCols) * 100
+        : Math.min(item.col * CASCADE_STEP_PCT, 45);
+      lefts.set(item, leftPct);
+    }
+
+    // 2. Compute width per item based on higher-column overlapping neighbors
+    for (const item of cluster) {
+      const leftPct = lefts.get(item) ?? 0;
+      const laterColNeighbors = cluster.filter(
+        (other) => other !== item && other.col > item.col && overlaps(item, other),
+      );
+
+      let rightPct = 100;
+      for (const other of laterColNeighbors) {
+        const otherLeft = lefts.get(other) ?? 100;
+        if (other.start >= item.start - 0.5 && other.start - item.start < HEADER_CLEARANCE_PX) {
+          // Near-same start time: stop cleanly at the neighbor's left edge
+          rightPct = Math.min(rightPct, otherLeft);
+        } else if (other.start < item.start - 0.5) {
+          // Higher-column neighbor started earlier and sits on top-right: tuck cleanly behind it
+          rightPct = Math.min(rightPct, Math.min(100, otherLeft + 35));
+        }
+      }
+
+      const widthPct = Math.max(20, rightPct - leftPct);
+      results.push({
+        event: item.event,
+        leftPct,
+        widthPct,
+        zOrder: 10 + item.col,
+      });
+    }
+
+    cluster = [];
+    clusterMaxEnd = -1;
+  };
+
+  for (const item of items) {
+    if (cluster.length === 0 || item.start < clusterMaxEnd - 0.5) {
+      cluster.push(item);
+      clusterMaxEnd = Math.max(clusterMaxEnd, item.end);
+    } else {
+      flushCluster();
+      cluster.push(item);
+      clusterMaxEnd = item.end;
+    }
+  }
+  flushCluster();
+
+  return results;
+}
+
+export function DayColumn({ day, events, onEdit, onDragEnd, onCreateAt, isToday, isLastColumn }: {
   day: Date;
   events: any[];
   onEdit: (e: any) => void;
   onDragEnd: (id: string, newStart: Date, newEnd: Date) => void;
   onCreateAt: (start: Date, end: Date) => void;
   isToday?: boolean;
+  isLastColumn?: boolean;
 }) {
+  const rightInset = isLastColumn ? 14 : 0;
   const colRef = useRef<HTMLDivElement>(null);
   const dragCreate = useRef<{ startY: number; indicator: HTMLDivElement | null } | null>(null);
+
+  const positionedEvents = useMemo(() => layoutOverlappingEvents(events, day), [events, day]);
 
   const createAtDefaultTime = useCallback(() => {
     const start = new Date(day);
@@ -36,8 +160,8 @@ export function DayColumn({ day, events, onEdit, onDragEnd, onCreateAt, isToday 
     const y = e.clientY - rect.top + col.scrollTop;
 
     const indicator = document.createElement("div");
-    indicator.className = "absolute left-1 right-1 rounded-md pointer-events-none";
-    indicator.style.cssText = `background: hsl(var(--primary) / 0.15); border: 1px dashed hsl(var(--primary)); z-index: 5;`;
+    indicator.className = "absolute left-1 right-1 rounded-lg pointer-events-none";
+    indicator.style.cssText = `background: hsl(var(--primary) / 0.12); border: 1px dashed hsl(var(--primary) / 0.6); z-index: 5;`;
     indicator.style.top = `${y}px`;
     indicator.style.height = `${HOUR_HEIGHT}px`;
     col.appendChild(indicator);
@@ -85,7 +209,7 @@ export function DayColumn({ day, events, onEdit, onDragEnd, onCreateAt, isToday 
       role="region"
       tabIndex={0}
       aria-label={`Schedule for ${day.toLocaleDateString()}. Press Enter or Space to add an event at 9:00 AM.`}
-      className={`schedule-day-column border-l relative focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary ${isToday ? "bg-accent/40" : "border-border/50"}`}
+      className={`schedule-day-column border-l relative focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary ${isToday ? "bg-accent/30" : "border-border/50"}`}
       style={{ height: `${TOTAL_HOURS * HOUR_HEIGHT}px` }}
       onMouseDown={handleMouseDown}
       onKeyDown={handleKeyDown}
@@ -97,8 +221,18 @@ export function DayColumn({ day, events, onEdit, onDragEnd, onCreateAt, isToday 
             borderColor: i % 2 === 0 ? "hsl(var(--border))" : "hsl(var(--border) / 0.3)",
           }} />
       ))}
-      {events.map((event) => (
-        <EventBlock key={event.id} event={event} day={day} onEdit={onEdit} onDragEnd={onDragEnd} />
+      {positionedEvents.map(({ event, leftPct, widthPct, zOrder }) => (
+        <EventBlock
+          key={event.id}
+          event={event}
+          day={day}
+          onEdit={onEdit}
+          onDragEnd={onDragEnd}
+          leftPct={leftPct}
+          widthPct={widthPct}
+          zOrder={zOrder}
+          rightInset={rightInset}
+        />
       ))}
     </div>
   );
