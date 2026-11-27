@@ -65,7 +65,12 @@ export default function OAuthConsentPage() {
     </CardContent>
   </Card></div>;
   return <div className="min-h-screen flex items-center justify-center bg-background p-4"><Card className="w-full max-w-lg">
-    <CardHeader><CardTitle>连接 V-Life Agent</CardTitle></CardHeader>
+    <CardHeader>
+      <div className="flex items-center gap-3">
+        <img src="/v-life-logo.webp" alt="V-Life" className="h-10 w-10 shrink-0 object-contain" />
+        <CardTitle>连接 V-Life Agent</CardTitle>
+      </div>
+    </CardHeader>
     <CardContent className="space-y-5">
       {error && <Paragraph role="alert" className="text-sm text-destructive">{error}</Paragraph>}
       {!details && !redirect && !error && <Paragraph>正在读取授权请求…</Paragraph>}

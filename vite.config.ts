@@ -35,13 +35,13 @@ export default defineConfig(() => {
     },
     VitePWA({
       registerType: "autoUpdate",
-      includeAssets: ["v-life-icon.svg", "icon-192x192.png", "icon-512x512.png"],
+      includeAssets: ["favicon.ico", "v-life-icon.png", "v-life-logo.webp", "icon-192x192.png", "icon-512x512.png"],
       manifest: {
         name: "V-Life · Personal Life Management",
         short_name: "V-Life",
         description: "AI-powered personal life management app covering schedule, finance, calories, todos, goals, pantry, belongings, thoughts, and weight loss.",
-        theme_color: "#f4f3ee",
-        background_color: "#f4f3ee",
+        theme_color: "#f3f4f6",
+        background_color: "#f3f4f6",
         display: "standalone",
         orientation: "portrait",
         scope: "/",
@@ -119,23 +119,14 @@ export default defineConfig(() => {
   build: {
     rollupOptions: {
       output: {
-        manualChunks: {
-          vendor: ["react", "react-dom", "react-router-dom"],
-          "data-core": ["@tanstack/react-query", "@supabase/supabase-js"],
-          recharts: ["recharts"],
-          dnd: ["@hello-pangea/dnd"],
-          "ui-radix": [
-            "@radix-ui/react-dialog",
-            "@radix-ui/react-dropdown-menu",
-            "@radix-ui/react-popover",
-            "@radix-ui/react-select",
-            "@radix-ui/react-checkbox",
-            "@radix-ui/react-switch",
-            "@radix-ui/react-tabs",
-            "@radix-ui/react-progress",
-            "@radix-ui/react-tooltip",
-          ],
-        },
+        manualChunks(id) {
+          if (id.includes("commonjsHelpers") || id.includes("vite/preload-helper")) return "bundle-runtime";
+          if (/\/node_modules\/(react|react-dom|scheduler|react-router|react-router-dom|@remix-run\/router)\//.test(id)) return "vendor";
+          if (/\/node_modules\/(@tanstack|@supabase)\//.test(id)) return "data-core";
+          if (id.includes("/node_modules/@radix-ui/")) return "ui-radix";
+          if (id.includes("/node_modules/recharts/")) return "recharts";
+          if (id.includes("/node_modules/@hello-pangea/dnd/")) return "dnd";
+        }
       },
     },
   },

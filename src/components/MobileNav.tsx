@@ -5,7 +5,7 @@ import { NavLink } from "@/components/NavLink";
 import { useState, useEffect, useRef, useId, type CSSProperties, type ReactNode } from "react";
 import { useLocation } from "react-router-dom";
 import { AnimatePresence, motion, useIsPresent, useReducedMotion } from "motion/react";
-import { motionTokens } from "@/lib/motion-tokens";
+import { curve, motionTokens } from "@/lib/motion-tokens";
 import { cn } from "@/lib/utils";
 import { TravelIndicator } from "@/components/ui/travel-indicator";
 import { useAuth } from "@/contexts/AuthContext";
@@ -16,7 +16,7 @@ import { POINTS_FEATURE_ENABLED } from "@/lib/featureFlags";
 function MobileMenuLayer({ children, onClose }: { children: ReactNode; onClose: () => void }) {
   const present = useIsPresent();
   const reduced = useReducedMotion();
-  return <motion.div key="more-menu" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: reduced ? 0 : .16 }} className="fixed inset-0 z-[60] bg-background/80 backdrop-blur-sm md:hidden" onClick={onClose} role="presentation" aria-hidden={!present} inert={!present}>{children}</motion.div>;
+  return <motion.div key="more-menu" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, transition: { duration: reduced ? 0 : .15, ease: curve.in } }} transition={{ duration: reduced ? 0 : .2, ease: curve.out }} className="fixed inset-0 z-[60] bg-background/80 backdrop-blur-sm md:hidden" onClick={onClose} role="presentation" aria-hidden={!present} inert={!present}>{children}</motion.div>;
 }
 
 export function MobileNav() {
@@ -125,8 +125,8 @@ export function MobileNav() {
             role="dialog"
             aria-modal="true"
             aria-label={t("更多功能菜单", "More features menu")}
-            initial={reduced ? false : { scale: 0.9, y: 10 }} animate={{ scale: 1, y: 0 }} exit={reduced ? undefined : { scale: 0.94, y: 6 }}
-            transition={reduced ? { duration: 0 } : motionTokens.spring.responsive}
+            initial={reduced ? false : { scale: 0.9, y: 10 }} animate={{ scale: 1, y: 0 }} exit={reduced ? undefined : { scale: 0.94, y: 6, transition: motionTokens.transition.exit }}
+            transition={reduced ? { duration: 0 } : motionTokens.transition.enter}
             style={{ transformOrigin: moreOrigin }}
             className="mobile-more-panel absolute bottom-16 left-0 right-0 max-h-[calc(100dvh-6rem)] overflow-y-auto rounded-t-lg bg-card border border-border p-4 shadow-lg"
             onClick={(e) => e.stopPropagation()}

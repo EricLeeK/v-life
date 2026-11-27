@@ -1,11 +1,15 @@
 import { useEffect } from "react";
 import { useTheme } from "next-themes";
 
-/** Keeps upstream CSS Modules' root theme selectors aligned with V-Life's theme. */
+/** Keeps Arc's root theme selectors and the browser theme color in sync. */
 export function ArcThemeSync() {
   const { resolvedTheme } = useTheme();
   useEffect(() => {
-    document.documentElement.dataset.theme = resolvedTheme === "dark" ? "dark" : "light";
+    const theme = resolvedTheme === "dark" ? "dark" : "light";
+    document.documentElement.dataset.theme = theme;
+    const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+    const color = meta?.dataset[theme];
+    if (meta && color) meta.content = color;
   }, [resolvedTheme]);
   return null;
 }

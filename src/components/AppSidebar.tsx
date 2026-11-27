@@ -90,13 +90,17 @@ export function AppSidebar() {
       aria-label={t("主导航", "Main navigation")}
       className={`isolate border-r border-border bg-background ${isDemo ? "md:top-10 md:h-[calc(100svh-2.5rem)]" : ""}`}
     >
-      <SidebarHeader className="p-4 group-data-[collapsible=icon]:px-0">
-        <div className="flex items-center gap-2 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:gap-0">
-          <img src="/v-life-icon.svg" alt="V-Life" className="h-10 w-10 rounded-lg shrink-0" />
-          {!collapsed && (
-            <span className="text-base font-semibold text-foreground tracking-tight">
-              V-Life
-            </span>
+      <SidebarHeader className="px-4 py-5 group-data-[collapsible=icon]:px-0 group-data-[collapsible=icon]:py-4">
+        <div className="flex items-center gap-3 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:gap-0">
+          {collapsed ? (
+            <img src="/v-life-icon.png" alt="V-Life" className="h-9 w-9 shrink-0 object-contain" />
+          ) : (
+            <>
+              <img src="/v-life-logo.webp" alt="V-Life" className="h-14 w-14 shrink-0 object-contain" />
+              <span className="text-[22px] font-bold leading-none text-foreground tracking-tight">
+                V-Life
+              </span>
+            </>
           )}
         </div>
       </SidebarHeader>

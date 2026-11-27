@@ -27,6 +27,6 @@ describe("desktop web system invariants", () => {
   });
 
   it("keeps the primary sidebar icon asset lightweight", () => {
-    expect(statSync(resolve(root, "public/v-life-icon.svg")).size).toBeLessThan(20_000);
+    expect(statSync(resolve(root, "public/v-life-icon.png")).size).toBeLessThan(20_000);
   });
 });
