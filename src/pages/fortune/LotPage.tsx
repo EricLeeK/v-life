@@ -1,3 +1,4 @@
+import { useFortuneAnswer } from "@/hooks/useFortuneAnswer";
 import { Paragraph } from "@/components/ui/typography";
 import { useState } from "react";
 import { AppLayout } from "@/components/AppLayout";
@@ -5,17 +6,15 @@ import { FortunePageHeader } from "@/components/fortune/FortunePageHeader";
 import { SaveReadingButton } from "@/components/fortune/SaveReadingButton";
 import { Button } from "@/components/ui/button";
 import { useLang } from "@/contexts/LanguageContext";
-import { useToast } from "@/hooks/use-toast";
-import { buildFortuneUserPrompt, requestFortuneReading } from "@/lib/fortune/aiReading";
+import { buildFortuneUserPrompt } from "@/lib/fortune/aiReading";
 import { drawLot, type LotResult } from "@/lib/fortune/lot";
 
 export default function LotPage() {
   const { t, lang } = useLang();
-  const { toast } = useToast();
   const [lot, setLot] = useState<LotResult | null>(null);
   const [reading, setReading] = useState("");
   const [shaking, setShaking] = useState(false);
-  const [loading, setLoading] = useState(false);
+  const {run,loading,partial,controls} = useFortuneAnswer(lang,setReading);
 
   async function draw() {
     setShaking(true);
@@ -26,17 +25,14 @@ export default function LotPage() {
     setLot(result);
     const fallback = lang === "zh" ? `${result.rankZh}：${result.verseZh}` : `${result.rankEn}: ${result.verseEn}`;
     setReading(fallback);
-    setLoading(true);
-    const res = await requestFortuneReading(
+    await run(
       buildFortuneUserPrompt({
         kind: "lot",
         lang,
         facts: { ...result },
       }),
     );
-    setLoading(false);
-    if (res.ok === true) setReading(res.text);
-    else toast({ title: t("AI 暂不可用，已显示底稿", "AI unavailable — draft shown"), description: res.error });
+
   }
 
   return (
@@ -79,8 +75,9 @@ export default function LotPage() {
                   {lang === "zh" ? lot.verseZh : lot.verseEn}
                 </Paragraph>
                 <Paragraph className="max-w-3xl text-[15px] leading-relaxed text-muted-foreground whitespace-pre-wrap">
-                  {reading}
+                  {partial || reading}
                 </Paragraph>
+                {controls}
                 <SaveReadingButton type="lot" payload={{ ...lot }} reading={reading} />
               </div>
             )}

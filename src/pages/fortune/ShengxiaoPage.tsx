@@ -1,3 +1,4 @@
+import { useFortuneAnswer } from "@/hooks/useFortuneAnswer";
 import { Paragraph } from "@/components/ui/typography";
 import { useState } from "react";
 import { AppLayout } from "@/components/AppLayout";
@@ -7,9 +8,8 @@ import { MetricPercentCard } from "@/components/fortune/StarRow";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useLang } from "@/contexts/LanguageContext";
-import { useToast } from "@/hooks/use-toast";
 import { useFortuneProfile, localDateString } from "@/hooks/useFortune";
-import { buildFortuneUserPrompt, requestFortuneReading } from "@/lib/fortune/aiReading";
+import { buildFortuneUserPrompt } from "@/lib/fortune/aiReading";
 import { getAlmanacForDate } from "@/lib/fortune/almanac";
 import { scoresToPercents } from "@/lib/fortune/percentScore";
 import { dailyScores, shengxiaoRelationScore } from "@/lib/fortune/scores";
@@ -20,12 +20,11 @@ import { dayPillarFromDate } from "@/lib/fortune/bazi";
 
 export default function ShengxiaoPage() {
   const { t, lang } = useLang();
-  const { toast } = useToast();
   const { profile } = useFortuneProfile();
   const date = localDateString();
   const [animal, setAnimal] = useState<Shengxiao>(profile?.shengxiao || "tiger");
   const [reading, setReading] = useState("");
-  const [loading, setLoading] = useState(false);
+  const {run,loading,partial,controls} = useFortuneAnswer(date+animal+lang,setReading);
 
   const almanac = getAlmanacForDate(date);
   const pillar = dayPillarFromDate(date);
@@ -48,9 +47,8 @@ export default function ShengxiaoPage() {
   });
 
   async function polish() {
-    setLoading(true);
     setReading(rule.body);
-    const res = await requestFortuneReading(
+    await run(
       buildFortuneUserPrompt({
         kind: "shengxiao",
         lang,
@@ -65,12 +63,7 @@ export default function ShengxiaoPage() {
         },
       }),
     );
-    setLoading(false);
-    if (res.ok === true) setReading(res.text);
-    else {
-      setReading(rule.body);
-      toast({ title: t("AI 暂不可用，已显示底稿", "AI unavailable — draft shown"), description: res.error });
-    }
+
   }
 
   return (
@@ -112,13 +105,14 @@ export default function ShengxiaoPage() {
             {lang === "zh" ? `属${SHENGXIAO_LABELS[animal].zh}` : SHENGXIAO_LABELS[animal].en}
           </Paragraph>
           <Paragraph className="max-w-3xl text-[15px] leading-relaxed text-muted-foreground">
-            {reading || rule.body}
+            {partial || reading || rule.body}
           </Paragraph>
           <div className="mt-5 flex flex-wrap gap-2">
             <Button onClick={() => void polish()} disabled={loading}>
               {loading ? t("生成中…", "Working…") : t("AI 润色", "AI polish")}
             </Button>
-            <SaveReadingButton type="shengxiao" payload={{ animal, percents, relation }} reading={reading || rule.body} />
+            {controls}
+                <SaveReadingButton type="shengxiao" payload={{ animal, percents, relation }} reading={reading || rule.body} />
           </div>
         </div>
       </div>

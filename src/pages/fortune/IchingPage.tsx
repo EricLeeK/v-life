@@ -1,3 +1,4 @@
+import { useFortuneAnswer } from "@/hooks/useFortuneAnswer";
 import { Paragraph } from "@/components/ui/typography";
 import { useState } from "react";
 import { AppLayout } from "@/components/AppLayout";
@@ -6,18 +7,16 @@ import { SaveReadingButton } from "@/components/fortune/SaveReadingButton";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useLang } from "@/contexts/LanguageContext";
-import { useToast } from "@/hooks/use-toast";
-import { buildFortuneUserPrompt, requestFortuneReading } from "@/lib/fortune/aiReading";
+import { buildFortuneUserPrompt } from "@/lib/fortune/aiReading";
 import { castHexagram, ichingRuleBlurb, type IchingCast } from "@/lib/fortune/iching";
 import { FORTUNE_RULE_VERSION } from "@/lib/fortune/ruleVersion";
 
 export default function IchingPage() {
   const { t, lang } = useLang();
-  const { toast } = useToast();
   const [question, setQuestion] = useState("");
   const [cast, setCast] = useState<IchingCast | null>(null);
   const [reading, setReading] = useState("");
-  const [loading, setLoading] = useState(false);
+  const {run,loading,partial,controls} = useFortuneAnswer(lang,setReading);
 
   async function castNow() {
     const seed = crypto.randomUUID();
@@ -25,8 +24,7 @@ export default function IchingPage() {
     setCast(result);
     const fallback = ichingRuleBlurb(result, lang);
     setReading(fallback);
-    setLoading(true);
-    const res = await requestFortuneReading(
+    await run(
       buildFortuneUserPrompt({
         kind: "iching",
         lang,
@@ -44,9 +42,7 @@ export default function IchingPage() {
         },
       }),
     );
-    setLoading(false);
-    if (res.ok === true) setReading(res.text);
-    else toast({ title: t("AI 暂不可用，已显示底稿", "AI unavailable — draft shown"), description: res.error });
+
   }
 
   return (
@@ -107,9 +103,10 @@ export default function IchingPage() {
                   <Paragraph className="mb-2 text-[12px] font-medium uppercase tracking-wide text-muted-foreground">
                     {t("解读", "Reading")}
                   </Paragraph>
-                  <Paragraph className="text-[15px] leading-relaxed text-muted-foreground whitespace-pre-wrap">{reading}</Paragraph>
+                  <Paragraph className="text-[15px] leading-relaxed text-muted-foreground whitespace-pre-wrap">{partial || reading}</Paragraph>
                   <div className="mt-5">
-                    <SaveReadingButton type="iching" question={question} payload={{ ...cast }} reading={reading} />
+                    {controls}
+                <SaveReadingButton type="iching" question={question} payload={{ ...cast }} reading={reading} />
                   </div>
                 </div>
               </div>

@@ -1,3 +1,4 @@
+import { useFortuneAnswer } from "@/hooks/useFortuneAnswer";
 import { Paragraph } from "@/components/ui/typography";
 import { useState } from "react";
 import { Link } from "react-router-dom";
@@ -6,18 +7,16 @@ import { FortunePageHeader } from "@/components/fortune/FortunePageHeader";
 import { SaveReadingButton } from "@/components/fortune/SaveReadingButton";
 import { Button } from "@/components/ui/button";
 import { useLang } from "@/contexts/LanguageContext";
-import { useToast } from "@/hooks/use-toast";
 import { useFortuneProfile, localDateString } from "@/hooks/useFortune";
-import { buildFortuneUserPrompt, requestFortuneReading } from "@/lib/fortune/aiReading";
+import { buildFortuneUserPrompt } from "@/lib/fortune/aiReading";
 import { baziRuleBlurb, dayPillarFromDate } from "@/lib/fortune/bazi";
 import { getLunarDayBundle } from "@/lib/fortune/lunarDay";
 
 export default function BaziPage() {
   const { t, lang } = useLang();
-  const { toast } = useToast();
   const { profile, hasBirthDate } = useFortuneProfile();
   const [reading, setReading] = useState("");
-  const [loading, setLoading] = useState(false);
+  const {run,loading,partial,controls} = useFortuneAnswer(String(profile?.birth_date)+String(profile?.birth_hour)+lang,setReading);
 
   const today = localDateString();
   const todayBundle = getLunarDayBundle(today);
@@ -31,8 +30,7 @@ export default function BaziPage() {
     if (!pillar) return;
     const fallback = baziRuleBlurb(pillar, lang);
     setReading(fallback);
-    setLoading(true);
-    const res = await requestFortuneReading(
+    await run(
       buildFortuneUserPrompt({
         kind: "bazi",
         lang,
@@ -50,9 +48,7 @@ export default function BaziPage() {
         },
       }),
     );
-    setLoading(false);
-    if (res.ok === true) setReading(res.text);
-    else toast({ title: t("AI 暂不可用，已显示底稿", "AI unavailable — draft shown"), description: res.error });
+
   }
 
   return (
@@ -125,9 +121,10 @@ export default function BaziPage() {
                     {t("今日提醒", "Today's note")}
                   </Paragraph>
                   <Paragraph className="max-w-3xl text-[15px] leading-relaxed text-muted-foreground whitespace-pre-wrap">
-                    {reading}
+                    {partial || reading}
                   </Paragraph>
-                  <SaveReadingButton
+                  {controls}
+                <SaveReadingButton
                     type="bazi"
                     payload={{
                       pillar,

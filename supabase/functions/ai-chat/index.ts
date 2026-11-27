@@ -1,3 +1,4 @@
+import { readModelTurn } from "../_shared/chatStream.ts";
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import {
@@ -34,7 +35,7 @@ serve(async (req) => {
   }
 
   try {
-    const { messages, session_id, mode, demo_subscription_snapshot } = await req.json();
+    const { messages, session_id, mode, demo_subscription_snapshot, stream } = await req.json();
     const subscriptionSnapshot = parseSubscriptionSnapshot(demo_subscription_snapshot);
     if (!messages || !Array.isArray(messages)) {
       return new Response(JSON.stringify({ error: "messages array required" }), {
@@ -87,7 +88,8 @@ serve(async (req) => {
     if (!resolved.ok) {
       return jsonError(resolved.code, resolved.message, resolved.status, corsHeaders);
     }
-    const { apiKey, model, baseUrl } = resolved.creds;
+    const { apiKey, model, baseUrl, mode: billingMode } = resolved.creds;
+    const userId = user.id;
 
     // Inject today's date into the last user message for context (agent/fortune only)
     const today = subscriptionCalendarDate();
@@ -108,13 +110,6 @@ serve(async (req) => {
           }
           return m;
         });
-
-    const vocab = isPlainText ? null : await fetchUserVocab(userSb, settings);
-    if (vocab && subscriptionSnapshot) vocab.subscriptionCategories=normalizeVocabList(subscriptionSnapshot.subscriptions.map(row=>row.category));
-    const vocabBlock = vocab ? formatUserVocabBlock(vocab) : '';
-    const systemPrompt = isFortune
-      ? FORTUNE_SYSTEM_PROMPT
-      : `${SYSTEM_PROMPT}\n\n${vocabBlock}${subscriptionSnapshot?'\n当前订阅及付款查询均为演示数据；新增/修改/付款确认只改变演示状态。':''}`;
 
     // ── ReAct tools (non-fortune only) ──────────────────────────────
     const agentTools = isPlainText ? null : [
@@ -178,156 +173,212 @@ serve(async (req) => {
       }
     }
 
-    // One LLM turn. withTools controls whether tools (and response_format) are sent.
-    async function chatOnce(msgs: any[], withTools: boolean): Promise<any> {
-      const body: Record<string, unknown> = {
-        model,
-        messages: msgs,
-        temperature: isFortune ? 0.7 : 0.1,
-      };
-      if (withTools && agentTools) {
-        body.tools = agentTools;
-      } else if (!isPlainText) {
-        // force JSON only on agent turns — some providers reject tools+response_format together
-        body.response_format = { type: "json_object" };
-      }
-      const resp = await fetch(`${baseUrl}/chat/completions`, {
-        method: "POST",
-        headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
-        body: JSON.stringify(body),
-      });
-      if (!resp.ok) {
-        const errText = await resp.text();
-        console.error("LLM API error:", resp.status, errText);
-        const e: any = new Error(`UPSTREAM ${resp.status}`);
-        e.status = resp.status;
-        e.upstream = errText;
-        throw e;
-      }
-      return await resp.json();
-    }
+    const streaming = stream === true;
+    const abort = new AbortController();
+    let supportsStream = streaming;
+    let emit = (_event: Record<string, unknown>) => {};
+    async function answer() {
+      if (!isPlainText) emit({type:"stage",stage:"context"});
+      const vocab = isPlainText ? null : await fetchUserVocab(userSb, settings);
+      if (vocab && subscriptionSnapshot) vocab.subscriptionCategories=normalizeVocabList(subscriptionSnapshot.subscriptions.map(row=>row.category));
+      const vocabBlock = vocab ? formatUserVocabBlock(vocab) : '';
+      const systemPrompt = isFortune
+        ? FORTUNE_SYSTEM_PROMPT
+        : `${SYSTEM_PROMPT}\n\n${vocabBlock}${subscriptionSnapshot?'\n当前订阅及付款查询均为演示数据；新增/修改/付款确认只改变演示状态。':''}`;
 
-    const baseMessages = isNote
-      ? [...enrichedMessages]
-      : [{ role: "system", content: systemPrompt }, ...enrichedMessages];
-
-    let result: any;
-    if (isPlainText) {
-      result = await chatOnce(baseMessages, false);
-    } else {
-      // ── Agent loop (max 6 turns; last turn forced without tools) ──
-      const agentMessages = [...baseMessages];
-      result = null;
-      let forceSingleShot = false;
-      try {
-        for (let step = 0; step < 6; step++) {
-          const forceFinal = step === 5;
-          const r = await chatOnce(agentMessages, !forceFinal);
-          result = r;
-          const msg = r.choices?.[0]?.message;
-          const toolCalls = msg?.tool_calls;
-          if (toolCalls && toolCalls.length > 0 && !forceFinal) {
-            agentMessages.push(msg); // assistant turn carrying tool_calls
-            for (const tc of toolCalls) {
-              const args = tc.function?.arguments ? JSON.parse(tc.function.arguments) : {};
-              agentMessages.push({ role: "tool", tool_call_id: tc.id, content: await runTool(tc.function?.name, args) });
-            }
-            continue;
+      // One LLM turn. withTools controls whether tools (and response_format) are sent.
+      async function chatOnce(msgs: any[], withTools: boolean): Promise<any> {
+        const body: Record<string, unknown> = {
+          model,
+          messages: msgs,
+          temperature: isFortune ? 0.7 : 0.1,
+        };
+        if (withTools && agentTools) {
+          body.tools = agentTools;
+        } else if (!isPlainText) {
+          // force JSON only on agent turns — some providers reject tools+response_format together
+          body.response_format = { type: "json_object" };
+        }
+        if (supportsStream) {
+          body.stream = true;
+          if (billingMode === "hosted") body.stream_options = {include_usage:true};
+        }
+        emit({type:"stage", stage:"writing"});
+        const resp = await fetch(`${baseUrl}/chat/completions`, {
+          method: "POST",
+          headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+          signal: streaming ? abort.signal : req.signal,
+        });
+        if (!resp.ok) {
+          const errText = await resp.text();
+          if (supportsStream && [400, 422].includes(resp.status) && /stream/i.test(errText)) {
+            supportsStream = false;
+            return chatOnce(msgs,withTools);
           }
-          break; // final answer
+          console.error("LLM API error:", resp.status, errText);
+          const e: any = new Error(`UPSTREAM ${resp.status}`);
+          e.status = resp.status;
+          e.upstream = errText;
+          throw e;
         }
-      } catch (e: any) {
-        // Graceful degrade: if the provider rejected the tools payload, retry once
-        // as a plain single-shot JSON turn (drops any tool messages).
-        if (agentTools && !forceSingleShot && (e?.status === 400 || e?.status === 404)) {
-          console.warn("agent tools rejected by upstream; degrading to single-shot JSON");
-          forceSingleShot = true;
-          result = await chatOnce(baseMessages, false);
-        } else {
-          return jsonError("UPSTREAM_ERROR", `AI 服务暂时不可用 (${e?.status ?? "error"})`, 502, corsHeaders);
+        if (streaming && resp.headers.get("content-type")?.includes("text/event-stream")) {
+          return await readModelTurn(resp, text => emit({type:"delta",text}), isPlainText);
+        }
+        return await resp.json();
+      }
+
+      const baseMessages = isNote
+        ? [...enrichedMessages]
+        : [{ role: "system", content: systemPrompt }, ...enrichedMessages];
+
+      let result: any;
+      if (isPlainText) {
+        result = await chatOnce(baseMessages, false);
+      } else {
+        // ── Agent loop (max 6 turns; last turn forced without tools) ──
+        const agentMessages = [...baseMessages];
+        result = null;
+        let forceSingleShot = false;
+        try {
+          for (let step = 0; step < 6; step++) {
+            const forceFinal = step === 5;
+            const r = await chatOnce(agentMessages, !forceFinal);
+            result = r;
+            const msg = r.choices?.[0]?.message;
+            const toolCalls = msg?.tool_calls;
+            if (toolCalls && toolCalls.length > 0 && !forceFinal) {
+              agentMessages.push(msg); // assistant turn carrying tool_calls
+              for (const tc of toolCalls) {
+                emit({type:"stage",stage:"reading"});
+                const args = tc.function?.arguments ? JSON.parse(tc.function.arguments) : {};
+                agentMessages.push({ role: "tool", tool_call_id: tc.id, content: await runTool(tc.function?.name, args) });
+              }
+              continue;
+            }
+            break; // final answer
+          }
+        } catch (e: any) {
+          // Graceful degrade: if the provider rejected the tools payload, retry once
+          // as a plain single-shot JSON turn (drops any tool messages).
+          if (agentTools && !forceSingleShot && (e?.status === 400 || e?.status === 404)) {
+            console.warn("agent tools rejected by upstream; degrading to single-shot JSON");
+            forceSingleShot = true;
+            result = await chatOnce(baseMessages, false);
+          } else {
+            return jsonError("UPSTREAM_ERROR", `AI 服务暂时不可用 (${e?.status ?? "error"})`, 502, corsHeaders);
+          }
         }
       }
-    }
 
-    let content = result?.choices?.[0]?.message?.content || "";
+      let content = result?.choices?.[0]?.message?.content || "";
 
-    if (resolved.creds.mode === "hosted") {
-      await recordHostedUsage(adminSb, {
-        userId: user.id,
-        functionName: isNote ? "ai-chat-note" : isFortune ? "ai-chat-fortune" : "ai-chat",
-        model,
-        usage: result.usage,
-        estimateFrom: content,
-      });
-    }
+      if (billingMode === "hosted") {
+        await recordHostedUsage(adminSb, {
+          userId,
+          functionName: isNote ? "ai-chat-note" : isFortune ? "ai-chat-fortune" : "ai-chat",
+          model,
+          usage: result.usage,
+          estimateFrom: content,
+        });
+      }
 
-    if (isFortune || isNote) {
-      return new Response(JSON.stringify({ content, mode: isNote ? "note" : "fortune" }), {
+      if (isFortune || isNote) {
+        return new Response(JSON.stringify({ content, mode: isNote ? "note" : "fortune" }), {
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+
+      let parsed = parseAgentChatContent(content);
+
+      // ── Read-op rescue ──────────────────────────────────────────────
+      // Some models misroute data reads into the operations array (action:"read_data"
+      // / module:"read_data") instead of calling the read tools. When that happens,
+      // fulfill those reads server-side and re-prompt once so the model can answer
+      // with REAL data. Works regardless of whether the model tool-calls reliably.
+      if (!isFortune) {
+        const READ_ACTIONS = new Set(["read", "read_data", "list", "query", "search", "get", "fetch", "find"]);
+        const readOps = (parsed.operations || []).filter((op: any) =>
+          READ_ACTIONS.has(String(op?.action || "").toLowerCase()) ||
+          op?.module === "read_data" || op?.module === "get_today_plan"
+        );
+        if (readOps.length > 0) {
+          emit({type:"stage",stage:"reading"});
+          const findings: string[] = [];
+          for (const op of readOps) {
+            try {
+              if (op.module === "get_today_plan") {
+                const r = await getTodayPlan(userSb);
+                findings.push(`get_today_plan → ${r.error ? "error: " + r.error : JSON.stringify(r.data)}`);
+              } else {
+                const mod = op.data?.module || op.module;
+                if (mod && moduleByKey[mod]) {
+                  const r = await readRecords(mod, op.data || {});
+                  findings.push(`read_data(${mod}) → ${r.error ? "error: " + r.error : JSON.stringify(r.data)}`);
+                }
+              }
+            } catch (e) {
+              findings.push(`read error: ${e instanceof Error ? e.message : String(e)}`);
+            }
+          }
+          try {
+            const r2 = await chatOnce(
+              [
+                ...baseMessages,
+                { role: "assistant", content },
+                {
+                  role: "user",
+                  content:
+                    "你刚才把「读取数据」放进了 operations（系统不支持把读取当操作执行）。已代你读取到以下真实数据：\n" +
+                    findings.join("\n") +
+                    "\n\n请基于这些真实数据重新回答用户：查询/统计/推荐类把答案写在 summary（operations 留空数组 []）；只有真正要新增/修改/删除记录时才输出 create/update/delete 操作。仍只输出纯 JSON。",
+                },
+              ],
+              false,
+            );
+            const c2 = r2?.choices?.[0]?.message?.content || "";
+            const p2 = parseAgentChatContent(c2);
+            if (p2.summary || p2.operations.length > 0) {
+              parsed = p2;
+              content = c2; // reflect the corrected answer in raw
+            }
+          } catch {
+            // keep the original parsed answer if the rescue turn fails
+          }
+        }
+      }
+
+      return new Response(JSON.stringify({ result: parsed, raw: content }), {
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
-
-    let parsed = parseAgentChatContent(content);
-
-    // ── Read-op rescue ──────────────────────────────────────────────
-    // Some models misroute data reads into the operations array (action:"read_data"
-    // / module:"read_data") instead of calling the read tools. When that happens,
-    // fulfill those reads server-side and re-prompt once so the model can answer
-    // with REAL data. Works regardless of whether the model tool-calls reliably.
-    if (!isFortune) {
-      const READ_ACTIONS = new Set(["read", "read_data", "list", "query", "search", "get", "fetch", "find"]);
-      const readOps = (parsed.operations || []).filter((op: any) =>
-        READ_ACTIONS.has(String(op?.action || "").toLowerCase()) ||
-        op?.module === "read_data" || op?.module === "get_today_plan"
-      );
-      if (readOps.length > 0) {
-        const findings: string[] = [];
-        for (const op of readOps) {
+    if (!streaming) return await answer();
+    const encoder = new TextEncoder();
+    const stop = () => abort.abort();
+    if (req.signal.aborted) abort.abort();
+    else req.signal.addEventListener("abort", stop, {once:true});
+    const output = new ReadableStream({
+      start(controller) {
+        emit = event => {
+          if (!abort.signal.aborted) controller.enqueue(encoder.encode("data: " + JSON.stringify(event) + "\n\n"));
+        };
+        void (async () => {
           try {
-            if (op.module === "get_today_plan") {
-              const r = await getTodayPlan(userSb);
-              findings.push(`get_today_plan → ${r.error ? "error: " + r.error : JSON.stringify(r.data)}`);
-            } else {
-              const mod = op.data?.module || op.module;
-              if (mod && moduleByKey[mod]) {
-                const r = await readRecords(mod, op.data || {});
-                findings.push(`read_data(${mod}) → ${r.error ? "error: " + r.error : JSON.stringify(r.data)}`);
-              }
-            }
-          } catch (e) {
-            findings.push(`read error: ${e instanceof Error ? e.message : String(e)}`);
+            const response = await answer();
+            const result = await response.json();
+            if (!response.ok) throw new Error(result.message || result.error || "AI 服务暂时不可用");
+            emit(isPlainText ? {type:"done",content:result.content} : {type:"done",result:result.result});
+          } catch {
+            emit({type:"error", message:"AI 回复中断，请重试"});
+          } finally {
+            req.signal.removeEventListener("abort",stop);
+            if (!abort.signal.aborted) controller.close();
           }
-        }
-        try {
-          const r2 = await chatOnce(
-            [
-              ...baseMessages,
-              { role: "assistant", content },
-              {
-                role: "user",
-                content:
-                  "你刚才把「读取数据」放进了 operations（系统不支持把读取当操作执行）。已代你读取到以下真实数据：\n" +
-                  findings.join("\n") +
-                  "\n\n请基于这些真实数据重新回答用户：查询/统计/推荐类把答案写在 summary（operations 留空数组 []）；只有真正要新增/修改/删除记录时才输出 create/update/delete 操作。仍只输出纯 JSON。",
-              },
-            ],
-            false,
-          );
-          const c2 = r2?.choices?.[0]?.message?.content || "";
-          const p2 = parseAgentChatContent(c2);
-          if (p2.summary || p2.operations.length > 0) {
-            parsed = p2;
-            content = c2; // reflect the corrected answer in raw
-          }
-        } catch {
-          // keep the original parsed answer if the rescue turn fails
-        }
-      }
-    }
-
-    return new Response(JSON.stringify({ result: parsed, raw: content }), {
-      headers: { ...corsHeaders, "Content-Type": "application/json" },
+        })();
+      },
+      cancel:stop,
     });
+    return new Response(output,{headers:{...corsHeaders,"Content-Type":"text/event-stream","Cache-Control":"no-cache, no-transform"}});
   } catch (e) {
     console.error("ai-chat error:", e);
     return new Response(

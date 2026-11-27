@@ -1,3 +1,4 @@
+import { useFortuneAnswer } from "@/hooks/useFortuneAnswer";
 import { Paragraph } from "@/components/ui/typography";
 import { useEffect, useState } from "react";
 import { AppLayout } from "@/components/AppLayout";
@@ -9,7 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useLang } from "@/contexts/LanguageContext";
 import { useToast } from "@/hooks/use-toast";
 import { useFortuneProfile, localDateString } from "@/hooks/useFortune";
-import { buildFortuneUserPrompt, requestFortuneReading } from "@/lib/fortune/aiReading";
+import { buildFortuneUserPrompt } from "@/lib/fortune/aiReading";
 import { fetchHoroscope, zodiacFactorFromStars, type HoroscopeDay } from "@/lib/fortune/horoscope";
 import { scoresToPercents } from "@/lib/fortune/percentScore";
 import { dailyScores } from "@/lib/fortune/scores";
@@ -28,7 +29,7 @@ export default function ZodiacPage() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [loadingHoro, setLoadingHoro] = useState(false);
   const [reading, setReading] = useState("");
-  const [loading, setLoading] = useState(false);
+  const {run,loading,partial,controls} = useFortuneAnswer(date+sign+lang,setReading);
 
   useEffect(() => {
     let cancelled = false;
@@ -71,9 +72,8 @@ export default function ZodiacPage() {
   const body = reading || horoscope?.text || rule.body;
 
   async function polish() {
-    setLoading(true);
     setReading(horoscope?.text || rule.body);
-    const res = await requestFortuneReading(
+    await run(
       buildFortuneUserPrompt({
         kind: "zodiac",
         lang,
@@ -88,12 +88,7 @@ export default function ZodiacPage() {
         },
       }),
     );
-    setLoading(false);
-    if (res.ok === true) setReading(res.text);
-    else {
-      setReading(horoscope?.text || rule.body);
-      toast({ title: t("AI 暂不可用，已显示日运原文", "AI unavailable — raw horoscope shown"), description: res.error });
-    }
+
   }
 
   return (
@@ -136,12 +131,13 @@ export default function ZodiacPage() {
               {t("未能拉取网上日运，以下为本地底稿", "Could not fetch live horoscope — draft shown")}
             </Paragraph>
           )}
-          <Paragraph className="max-w-3xl text-[15px] leading-relaxed text-muted-foreground">{body}</Paragraph>
+          <Paragraph className="max-w-3xl text-[15px] leading-relaxed text-muted-foreground">{partial || body}</Paragraph>
           <div className="mt-5 flex flex-wrap gap-2">
             <Button onClick={() => void polish()} disabled={loading || loadingHoro}>
               {loading ? t("生成中…", "Working…") : t("AI 润色", "AI polish")}
             </Button>
-            <SaveReadingButton
+            {controls}
+                <SaveReadingButton
               type="zodiac"
               payload={{ sign, percents, horoscopeDate: horoscope?.date }}
               reading={body}

@@ -1,3 +1,4 @@
+import { useFortuneAnswer } from "@/hooks/useFortuneAnswer";
 import { Paragraph } from "@/components/ui/typography";
 import { useState } from "react";
 import { AppLayout } from "@/components/AppLayout";
@@ -6,8 +7,7 @@ import { SaveReadingButton } from "@/components/fortune/SaveReadingButton";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useLang } from "@/contexts/LanguageContext";
-import { useToast } from "@/hooks/use-toast";
-import { buildFortuneUserPrompt, requestFortuneReading } from "@/lib/fortune/aiReading";
+import { buildFortuneUserPrompt } from "@/lib/fortune/aiReading";
 import { cardKeywords, drawTarotSpread, tarotRuleBlurb, type DrawnCard } from "@/lib/fortune/tarot";
 
 const TOPICS = [
@@ -25,13 +25,12 @@ const POS_LABEL = {
 
 export default function TarotPage() {
   const { t, lang } = useLang();
-  const { toast } = useToast();
   const [topic, setTopic] = useState("daily");
   const [custom, setCustom] = useState("");
   const [seed, setSeed] = useState<string | null>(null);
   const [cards, setCards] = useState<DrawnCard[]>([]);
   const [reading, setReading] = useState("");
-  const [loading, setLoading] = useState(false);
+  const {run,loading,partial,controls} = useFortuneAnswer(lang,setReading);
 
   const question =
     topic === "custom"
@@ -45,7 +44,6 @@ export default function TarotPage() {
     setCards(spread.cards);
     const fallback = tarotRuleBlurb(spread.cards, lang);
     setReading(fallback);
-    setLoading(true);
     const prompt = buildFortuneUserPrompt({
       kind: "tarot",
       lang,
@@ -61,15 +59,8 @@ export default function TarotPage() {
         meaningSource: "Waite/de Laurence PD keywords + soft ZH stubs",
       },
     });
-    const res = await requestFortuneReading(prompt);
-    setLoading(false);
-    if (res.ok === true) setReading(res.text);
-    else {
-      toast({
-        title: t("AI 暂不可用，已显示底稿", "AI unavailable — showing draft"),
-        description: res.error,
-      });
-    }
+    await run(prompt);
+
   }
 
   return (
@@ -157,14 +148,15 @@ export default function TarotPage() {
                     {t("解读", "Reading")}
                   </Paragraph>
                   <Paragraph className="max-w-3xl text-[15px] leading-relaxed text-muted-foreground whitespace-pre-wrap">
-                    {reading}
+                    {partial || reading}
                   </Paragraph>
                 </div>
                 <div className="flex flex-wrap gap-2">
                   <Button variant="outline" onClick={() => void draw()}>
                     {t("再抽一次", "Draw again")}
                   </Button>
-                  <SaveReadingButton
+                  {controls}
+                <SaveReadingButton
                     type="tarot"
                     question={question}
                     payload={{ seed, cards }}

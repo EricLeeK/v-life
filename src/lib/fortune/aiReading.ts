@@ -1,3 +1,4 @@
+import { readTextAnswer } from "@/lib/aiTextStream";
 import { supabase } from "@/integrations/supabase/client";
 
 export function buildFortuneUserPrompt(input: {
@@ -27,10 +28,12 @@ export function buildFortuneUserPrompt(input: {
 }
 
 export async function requestFortuneReading(
-  userPrompt: string,
+  userPrompt: string, onText?: (text:string)=>void, signal?: AbortSignal,
 ): Promise<{ ok: true; text: string } | { ok: false; error: string }> {
   const { data, error } = await supabase.functions.invoke("ai-chat", {
+    signal,
     body: {
+      ...(onText ? {stream:true} : {}),
       mode: "fortune",
       messages: [{ role: "user", content: userPrompt }],
     },
@@ -46,7 +49,10 @@ export async function requestFortuneReading(
   if ((data as { error?: string } | null)?.error) {
     return { ok: false, error: (data as { error: string }).error };
   }
-  const text = String((data as { content?: string } | null)?.content || "").trim();
+  let answer;
+  try { answer = await readTextAnswer(data,onText ?? (()=>{})); }
+  catch(error) { return {ok:false,error:error instanceof Error ? error.message : String(error)}; }
+  const text = String((answer as { content?: string } | null)?.content || "").trim();
   if (!text) return { ok: false, error: "empty fortune reading" };
   return { ok: true, text };
 }
