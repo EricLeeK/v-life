@@ -1,20 +1,27 @@
 .cirrus-thread {
-  --cirrus-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .5 0 0 0 0 .5 0 0 0 0 .5 0 0 0 .09 0'/%3E%3C/filter%3E%3Cpath d='M0 0h160v160H0z' filter='url(%23n)'/%3E%3C/svg%3E");
-  --cirrus-clear: blur(0px) saturate(100%);
-  --cirrus-frost: blur(26px) saturate(130%);
   position: relative;
   flex: 1 1 0;
   min-height: 0;
   overflow: hidden;
-  background: #28588b;
-  color: white;
+  background: hsl(var(--muted));
+  color: hsl(var(--foreground));
+}
+.cirrus-thread[data-transparent="true"] {
+  background: transparent;
+}
+.cirrus-thread[data-transparent="true"] .cirrus-bubble,
+.cirrus-thread[data-transparent="true"] .cirrus-menu,
+.cirrus-thread[data-transparent="true"] .cirrus-thinking-pill,
+.cirrus-thread[data-transparent="true"] .cirrus-stream-card {
+  --glass-density: 1;
+  --glass-blur: 16px;
 }
 
 .cirrus-sky {
   position: absolute;
-  inset: 0 -100px;
-  background: linear-gradient(rgb(11 31 67 / 0.42), rgb(11 32 65 / 0.64)),
-    url("./cirrus-sky.webp") center / cover no-repeat;
+  --cirrus-drift: 10px;
+  inset: 0 calc(-1 * var(--cirrus-drift));
+  background: var(--cirrus-wallpaper) center / cover no-repeat;
   animation: cirrus-sway 64s ease-in-out infinite;
   pointer-events: none;
 }
@@ -26,13 +33,19 @@
   overflow-anchor: none;
   overscroll-behavior: contain;
   scrollbar-gutter: stable both-edges;
-  scrollbar-color: rgb(255 255 255 / 0.36) transparent;
+  scrollbar-color: hsl(var(--foreground) / 0.36) transparent;
 }
 
 .cirrus-track { position: relative; overflow: clip; }
 .cirrus-empty { position: absolute; z-index: 1; inset: 0 24px auto; }
 .cirrus-empty p { max-inline-size: none; text-align: center; }
-.cirrus-empty .cirrus-example { background: rgb(17 41 72 / 0.44); }
+.cirrus-empty .cirrus-example {
+  background: var(--glass-inner-light), var(--glass-bg);
+  -webkit-backdrop-filter: var(--glass-filter);
+  backdrop-filter: var(--glass-filter);
+  box-shadow: var(--glass-edge), var(--glass-inner-glow);
+  color: var(--glass-ink);
+}
 
 .cirrus-row {
   position: absolute;
@@ -45,7 +58,6 @@
 .cirrus-row[data-chat-role="user"] { justify-content: flex-end; }
 
 .cirrus-bubble {
-  --cirrus-tint: rgb(104 134 168 / 0.34);
   --cirrus-radius: 19px;
   --cirrus-group-radius: 5px;
   position: relative;
@@ -53,17 +65,19 @@
   width: max-content;
   max-width: min(100%, 340px);
   border-radius: var(--cirrus-radius);
-  color: #fff;
+  color: var(--glass-ink);
   font: 400 14px / 19px Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   letter-spacing: -0.01em;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   outline-offset: 2px;
   pointer-events: auto;
-  transition: border-radius 200ms ease, transform 180ms ease;
+  transition: border-radius var(--duration-sm) var(--ease-in-out), transform var(--duration-press) var(--ease-out), var(--glass-transition);
+}
+@media (hover: hover) {
+  .cirrus-bubble:hover { --glass-hover: 1.14; }
 }
 
-.cirrus-bubble[data-chat-sender="user"] { --cirrus-tint: rgb(46 128 232 / 0.34); }
 .cirrus-bubble[data-chat-sender="user"]:is([data-chat-group="first"], [data-chat-group="middle"]) { border-bottom-right-radius: var(--cirrus-group-radius); }
 .cirrus-bubble[data-chat-sender="user"]:is([data-chat-group="last"], [data-chat-group="middle"]) { border-top-right-radius: var(--cirrus-group-radius); }
 .cirrus-bubble[data-chat-sender="assistant"]:is([data-chat-group="first"], [data-chat-group="middle"]) { border-bottom-left-radius: var(--cirrus-group-radius); }
@@ -73,8 +87,10 @@
   position: absolute;
   inset: 0;
   border-radius: inherit;
-  -webkit-backdrop-filter: var(--cirrus-frost);
-  backdrop-filter: var(--cirrus-frost);
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: var(--glass-filter);
+  backdrop-filter: var(--glass-filter);
+  box-shadow: var(--glass-edge);
   pointer-events: none;
 }
 
@@ -83,27 +99,33 @@
   position: absolute;
   inset: 0;
   border-radius: inherit;
-  background: var(--cirrus-grain), var(--cirrus-tint);
+  background: var(--glass-inner-light);
+  box-shadow: var(--glass-inner-glow);
 }
 
-.cirrus-bubble-clip { border-radius: inherit; overflow: clip; }
+.cirrus-exit-message .cirrus-glass[data-glass],
+.cirrus-thread[data-chat-menu-open] .cirrus-glass[data-glass],
+.cirrus-bubble[data-chat-pressed] .cirrus-glass[data-glass] { --glass-filter: var(--glass-filter-base); }
+
+/* Contain ink blending in the text branch so the sibling lens can still sample the sky. */
+.cirrus-bubble-clip { border-radius: inherit; overflow: clip; isolation: isolate; }
 .cirrus-bubble-content { position: relative; padding: 8.5px 13px; border: 1px solid transparent; }
 .cirrus-word { display: inline-block; max-width: 100%; }
 .cirrus-reply-text > .sr-only { user-select: none; }
 
 .cirrus-row[data-chat-enter="send"] .cirrus-bubble {
-  animation: cirrus-send-opacity 200ms ease-out backwards;
+  animation: cirrus-send-opacity var(--duration-sm) var(--ease-out) backwards;
 }
 .cirrus-row[data-chat-enter="send"] .cirrus-bubble-clip,
 .cirrus-row[data-chat-enter="send"] .cirrus-glass {
-  animation: cirrus-send-scale 420ms ease-out backwards;
+  animation: cirrus-send-scale var(--duration-md) var(--ease-out) backwards;
   transform-origin: right bottom;
 }
 .cirrus-row[data-chat-enter="send"] .cirrus-glass {
-  animation: cirrus-send-scale 420ms ease-out backwards, cirrus-frost 560ms ease-out backwards;
+  animation: cirrus-send-scale var(--duration-md) var(--ease-out) backwards, cirrus-frost var(--duration-lg) var(--ease-out) backwards;
 }
 .cirrus-row[data-chat-enter="send"] .cirrus-glass::before {
-  animation: cirrus-send-opacity 560ms ease-out backwards;
+  animation: cirrus-send-opacity var(--duration-lg) var(--ease-out) backwards;
 }
 
 .cirrus-row[data-chat-enter="reply"] :is(.cirrus-glass, .cirrus-bubble-clip) {
@@ -115,27 +137,113 @@
   transform-origin: left top;
 }
 .cirrus-row[data-chat-enter="reply"] .cirrus-word {
-  animation: cirrus-word-in 360ms ease-out var(--chat-word-delay) backwards;
+  animation: cirrus-word-in var(--duration-md) var(--ease-out) var(--chat-word-delay) backwards;
 }
 .cirrus-row[data-chat-revised] .cirrus-word { animation: none; }
 
 .cirrus-matrix {
   display: grid;
-  width: 48px;
-  height: 48px;
-  grid-template: repeat(6, 1fr) / repeat(6, 1fr);
+  flex-shrink: 0;
+  width: 28px;
+  height: 28px;
+  grid-template: repeat(7, 1fr) / repeat(7, 1fr);
+  gap: 1.5px;
   place-items: center;
-  color: #eaf7ff;
 }
-.cirrus-matrix span { width: 4px; height: 4px; border-radius: 50%; background: currentColor; }
-.cirrus-typing:not(.cirrus-exit-typing) { animation: cirrus-send-opacity 120ms ease-out var(--chat-typing-delay, 0ms) backwards; }
-.cirrus-exit-typing { animation: cirrus-fade 190ms ease-out both; }
-.cirrus-exit-message { z-index: 0; animation: cirrus-melt-opacity 420ms ease-in both; }
-.cirrus-exit-message .cirrus-bubble { pointer-events: none; animation: none; }
-.cirrus-exit-message .cirrus-glass { animation: cirrus-melt 420ms ease-in both; }
-.cirrus-exit-message .cirrus-glass::before { animation: cirrus-fade 350ms ease-in both; }
+.cirrus-matrix[data-size="sm"] {
+  width: 20px;
+  height: 20px;
+  gap: 1px;
+}
+.cirrus-matrix span {
+  width: 2.75px;
+  height: 2.75px;
+  border-radius: 50%;
+  background: rgba(180, 100, 24, 0.2);
+}
+.cirrus-matrix[data-size="sm"] span {
+  width: 2px;
+  height: 2px;
+}
+.dark .cirrus-matrix span {
+  background: rgba(245, 158, 11, 0.16);
+}
 
-.cirrus-row[data-chat-row] { z-index: 1; transition: opacity 180ms ease; }
+.cirrus-thinking-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  width: max-content;
+  max-width: min(100%, 340px);
+  min-height: 44px;
+  padding: 7px 14px 7px 10px;
+  border-radius: 19px;
+  pointer-events: auto;
+  background: var(--glass-inner-light), var(--glass-bg);
+  -webkit-backdrop-filter: var(--glass-filter);
+  backdrop-filter: var(--glass-filter);
+  box-shadow: var(--glass-edge), var(--glass-inner-glow);
+  color: var(--glass-ink);
+}
+
+.cirrus-thinking-copy {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.cirrus-thinking-label {
+  font-size: 13.5px;
+  font-weight: 500;
+  line-height: 19px;
+  letter-spacing: -0.01em;
+  color: transparent;
+  background: linear-gradient(
+    100deg,
+    rgb(0 0 0 / 0.56) 0%,
+    rgb(0 0 0 / 0.56) 34%,
+    #d97706 46%,
+    #f59e0b 50%,
+    #d97706 54%,
+    rgb(0 0 0 / 0.56) 66%,
+    rgb(0 0 0 / 0.56) 100%
+  );
+  background-size: 260% 100%;
+  background-position: 100% 0;
+  -webkit-background-clip: text;
+  background-clip: text;
+  animation: cirrus-thinking-shimmer 1450ms linear infinite;
+}
+
+.dark .cirrus-thinking-label {
+  background: linear-gradient(
+    100deg,
+    rgb(255 255 255 / 0.58) 0%,
+    rgb(255 255 255 / 0.58) 34%,
+    #fde68a 46%,
+    #ffffff 50%,
+    #fde68a 54%,
+    rgb(255 255 255 / 0.58) 66%,
+    rgb(255 255 255 / 0.58) 100%
+  );
+  background-size: 260% 100%;
+  background-position: 100% 0;
+  -webkit-background-clip: text;
+  background-clip: text;
+}
+
+@keyframes cirrus-thinking-shimmer {
+  0% { background-position: 110% 0; }
+  100% { background-position: -110% 0; }
+}
+.cirrus-typing:not(.cirrus-exit-typing) { animation: cirrus-send-opacity var(--duration-sm) var(--ease-out) var(--chat-typing-delay, 0ms) backwards; }
+.cirrus-exit-typing { animation: cirrus-fade var(--duration-sm-exit) var(--ease-in) both; }
+.cirrus-exit-message { z-index: 0; animation: cirrus-melt-opacity var(--duration-md-exit) var(--ease-in) both; }
+.cirrus-exit-message .cirrus-bubble { pointer-events: none; animation: none; }
+.cirrus-exit-message .cirrus-glass { animation: cirrus-melt var(--duration-md-exit) var(--ease-in) both; }
+.cirrus-exit-message .cirrus-glass::before { animation: cirrus-fade var(--duration-sm-exit) var(--ease-in) both; }
+
+.cirrus-row[data-chat-row] { z-index: 1; transition: opacity var(--duration-sm) var(--ease-out); }
 .cirrus-thread[data-chat-menu-open] .cirrus-row[data-chat-row]:not([data-chat-active]) { opacity: 0.45; }
 .cirrus-row[data-chat-active] { z-index: 2; }
 .cirrus-row[data-chat-active] .cirrus-bubble { transform: scale(1.025, var(--chat-lift-y, 1.025)); }
@@ -151,14 +259,15 @@
   overflow: auto;
   padding: 4px;
   border-radius: var(--radius);
-  background: var(--cirrus-grain), rgb(70 98 134 / 0.52);
-  -webkit-backdrop-filter: blur(36px) saturate(130%);
-  backdrop-filter: blur(36px) saturate(130%);
-  color: white;
-  animation: cirrus-frost-menu 220ms ease-out both;
+  background: var(--glass-inner-light), var(--glass-bg);
+  -webkit-backdrop-filter: var(--glass-filter);
+  backdrop-filter: var(--glass-filter);
+  box-shadow: var(--glass-edge), var(--glass-inner-glow);
+  color: var(--glass-ink);
+  animation: cirrus-frost-menu var(--duration-sm) var(--ease-out) both;
 }
 
-.cirrus-menu[data-chat-closing] { pointer-events: none; animation: cirrus-fade 180ms ease-in both; }
+.cirrus-menu[data-chat-closing] { pointer-events: none; animation: cirrus-fade var(--duration-sm-exit) var(--ease-in) both; }
 .cirrus-menu button {
   padding: 8px 11px;
   min-height: 34px;
@@ -167,9 +276,19 @@
   font-size: 13px;
   line-height: 18px;
 }
-.cirrus-menu button:enabled:is(:hover, :focus-visible) { background: rgb(255 255 255 / 0.17); }
+.cirrus-menu button:enabled:is(:hover, :focus-visible) { background: var(--glass-row-hover); box-shadow: var(--glass-row-stroke); }
+.cirrus-bubble-content, .cirrus-menu button:not(:last-child) { mix-blend-mode: var(--glass-ink-blend); }
+.cirrus-bubble-content [data-chat-status="executed"] { color: var(--glass-ink-2); }
+.cirrus-bubble-content [data-chat-status="error"] { color: var(--glass-danger); }
+.cirrus-example svg, .cirrus-bubble-content [data-chat-status="executed"] svg {
+  color: var(--glass-icon);
+  opacity: var(--glass-icon-opacity);
+}
+.cirrus-example [data-kubai-icon] svg,
+.cirrus-bubble-content [data-chat-status="executed"] [data-kubai-icon] svg { filter: var(--glass-icon-filter); }
+.cirrus-menu button[aria-selected="true"] { background: var(--glass-row-selected); box-shadow: var(--glass-row-stroke); }
 .cirrus-menu button:disabled { opacity: 0.5; }
-.cirrus-menu button:last-child { color: rgb(255 138 126); }
+.cirrus-menu button:last-child { color: var(--glass-danger); }
 
 .cirrus-compose textarea.cirrus-input {
   background-color: color-mix(in srgb, #6092c4 13%, hsl(var(--card)));
@@ -189,21 +308,15 @@
 }
 .cirrus-compose button.cirrus-send:enabled:hover { background: #155b9f; }
 
-@keyframes cirrus-sway { 0%, 100% { transform: translateX(-100px); } 50% { transform: translateX(100px); } }
+@keyframes cirrus-sway { 0%, 100% { transform: translateX(calc(-1 * var(--cirrus-drift))); } 50% { transform: translateX(var(--cirrus-drift)); } }
 @keyframes cirrus-send-scale { from { transform: scale(0.94); } }
 @keyframes cirrus-send-opacity { from { opacity: 0; } }
 @keyframes cirrus-word-in { from { opacity: 0; transform: translateY(10px); } }
 @keyframes cirrus-fade { to { opacity: 0; } }
 @keyframes cirrus-melt-opacity { 35% { opacity: 1; } to { opacity: 0; } }
-@keyframes cirrus-frost {
-  from { -webkit-backdrop-filter: var(--cirrus-clear); backdrop-filter: var(--cirrus-clear); }
-}
-@keyframes cirrus-melt {
-  to { -webkit-backdrop-filter: var(--cirrus-clear); backdrop-filter: var(--cirrus-clear); }
-}
-@keyframes cirrus-frost-menu {
-  from { opacity: 0; -webkit-backdrop-filter: var(--cirrus-clear); backdrop-filter: var(--cirrus-clear); }
-}
+@keyframes cirrus-frost { from { --glass-blur: 0px; --glass-user-tint: 0; } }
+@keyframes cirrus-melt { to { --glass-blur: 0px; --glass-user-tint: 0; } }
+@keyframes cirrus-frost-menu { from { opacity: 0; --glass-blur: 0px; --glass-user-tint: 0; } }
 
 @media (pointer: coarse) {
   .cirrus-bubble { -webkit-touch-callout: none; user-select: none; }
@@ -215,7 +328,38 @@
   .cirrus-exit-message .cirrus-glass, .cirrus-exit-message .cirrus-glass::before { animation: none; }
   .cirrus-bubble { transition: none; }
   .cirrus-bubble[data-chat-pressed], .cirrus-row[data-chat-active] .cirrus-bubble { transform: none; }
-  .cirrus-row[data-chat-enter="reply"] .cirrus-word { animation: cirrus-send-opacity 160ms ease-out backwards; }
-  .cirrus-typing:not(.cirrus-exit-typing), .cirrus-menu { animation: cirrus-send-opacity 160ms ease-out backwards; }
-  .cirrus-exit-message { animation: cirrus-fade 180ms ease-in both; }
+  .cirrus-row[data-chat-enter="reply"] .cirrus-word { animation: cirrus-send-opacity 150ms var(--ease-out) backwards; }
+  .cirrus-typing:not(.cirrus-exit-typing), .cirrus-menu { animation: cirrus-send-opacity 150ms var(--ease-out) backwards; }
+  .cirrus-thinking-label { animation: none; color: var(--glass-ink-2); background: none; }
+  .cirrus-exit-message { animation: cirrus-fade 150ms var(--ease-in) both; }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .cirrus-exit-message .cirrus-glass[data-glass] { --glass-filter: none; }
+}
+
+.cirrus-stream-card {
+  width: max-content;
+  max-width: min(100%, 420px);
+  padding: 10px 14px;
+  border-radius: 19px;
+  pointer-events: auto;
+  background: hsl(var(--muted));
+}
+.cirrus-stream-stages {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.cirrus-thread[data-transparent="true"] .cirrus-stream-card {
+  background: var(--glass-inner-light), var(--glass-bg);
+  -webkit-backdrop-filter: var(--glass-filter);
+  backdrop-filter: var(--glass-filter);
+  box-shadow: var(--glass-edge), var(--glass-inner-glow);
+  color: var(--glass-ink);
+}
+.cirrus-stream-text { margin-top: 8px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 15px; line-height: 24px; }
+.cirrus-stream-text i { display: inline-block; width: 2px; height: 1em; vertical-align: text-bottom; background: hsl(var(--primary)); }
+@media (prefers-reduced-motion: no-preference) {
+  .cirrus-stream-text span { animation: stream-in 180ms ease-out backwards; }
+  @keyframes stream-in { from { opacity: .35; filter: blur(2px); } }
 }

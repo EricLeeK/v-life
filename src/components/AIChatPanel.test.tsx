@@ -8,9 +8,11 @@ const api = vi.hoisted(() => ({
   from: vi.fn(),
   loadMessages: vi.fn(),
   insertPantry: vi.fn(),
+  deletePantry: vi.fn(),
+  mode: "confirm",
 }));
 vi.mock("@/integrations/supabase/client", () => ({ supabase: { from: api.from, functions: { invoke: api.invoke } } }));
-vi.mock("@/hooks/useData", () => ({ useAddToToday: () => ({ mutateAsync: vi.fn() }), useSettings: () => ({ data: { ai_mode: "confirm" } }) }));
+vi.mock("@/hooks/useData", () => ({ useAddToToday: () => ({ mutateAsync: vi.fn() }), useSettings: () => ({ data: { ai_mode: api.mode } }) }));
 vi.mock("@/contexts/DemoModeContext", () => ({ useDemoMode: () => ({ isDemo: false }) }));
 vi.mock("@/contexts/LanguageContext", () => ({ useLang: () => ({ lang: "en", t: (_zh: string, en: string) => en }) }));
 vi.mock("@/hooks/use-toast", () => ({ useToast: () => ({ toast: vi.fn() }) }));
@@ -45,6 +47,7 @@ function enterMessage(text = "Please record milk") {
 describe("AI chat interaction safety", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    api.mode = "confirm";
     api.invoke.mockResolvedValue(previewResponse);
     api.loadMessages.mockResolvedValue({ data: [{ role: "assistant", content: "Older reply", images: null, actions: null }], error: null });
     api.insertPantry.mockResolvedValue({ data: { id: "milk" }, error: null });
@@ -58,7 +61,11 @@ describe("AI chat interaction safety", () => {
         insert: async () => ({ error: null }),
         select: () => ({ eq: (_column: string, id: string) => ({ order: () => api.loadMessages(id) }) }),
       };
+      if (table === "weight_records") return {
+        upsert: () => ({ select: () => ({ single: async () => ({ data: { id: "existing-weight" }, error: null }) }) }),
+      };
       if (table === "pantry_items") return {
+        delete: () => ({ eq: (_key: string, id: string) => api.deletePantry(id) }),
         insert: (row: unknown) => ({ select: () => ({ single: () => api.insertPantry(row) }) }),
       };
       throw new Error(`Unexpected test table: ${table}`);
@@ -113,6 +120,49 @@ describe("AI chat interaction safety", () => {
     expect(api.insertPantry).toHaveBeenCalledTimes(1);
   });
 
+  it("does not offer destructive undo for an upsert that may have updated a prior entry", async () => {
+    api.mode = "direct";
+    api.invoke.mockResolvedValueOnce({ data: { result: { summary: "Recorded weight", operations: [
+      { module: "weight", action: "create", data: { weight: 70, date: "2026-09-07" } },
+    ] } }, error: null });
+    renderChat();
+    fireEvent.keyDown(enterMessage("Record weight"), { key: "Enter" });
+    await screen.findByText("Executed");
+    expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
+  });
+
+  it("keeps slow undo available and retries only unsuccessful deletions", async () => {
+    api.mode = "direct";
+    const op = previewResponse.data.result.operations[0];
+    api.invoke.mockResolvedValueOnce({ data: { result: { summary: "Added", operations: [op, { ...op, data: { name: "Eggs" } }] } }, error: null });
+    api.insertPantry.mockResolvedValueOnce({ data: { id: "milk" }, error: null })
+      .mockResolvedValueOnce({ data: { id: "eggs" }, error: null });
+    const first = deferred<{ error: null }>();
+    api.deletePantry.mockReturnValueOnce(first.promise)
+      .mockResolvedValueOnce({ error: { message: "Offline" } }).mockResolvedValueOnce({ error: null });
+    vi.useFakeTimers();
+    try {
+      renderChat();
+      fireEvent.keyDown(enterMessage(), { key: "Enter" });
+      await act(async () => {});
+      const undo = screen.getByRole("button", { name: "Undo" });
+      act(() => { undo.click(); undo.click(); });
+      expect(api.deletePantry).toHaveBeenCalledTimes(1);
+      expect(screen.queryByRole("progressbar")).toBeNull();
+      act(() => { vi.advanceTimersByTime(8100); });
+      expect(screen.getByText("Processed 0/2")).toBeInTheDocument();
+      await act(async () => { first.resolve({ error: null }); });
+      act(() => { vi.advanceTimersByTime(500); });
+      expect(screen.getByText("1 undone, 1 failed")).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+      await act(async () => {});
+      expect(api.deletePantry.mock.calls.map(([id]) => id)).toEqual(["eggs", "milk", "milk"]);
+      expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("keeps the active conversation fixed while a reply is in flight", async () => {
     const reply = deferred<typeof previewResponse>();
     api.invoke.mockReturnValue(reply.promise);
@@ -128,6 +178,27 @@ describe("AI chat interaction safety", () => {
     await act(async () => { reply.resolve(previewResponse); });
     expect(screen.getByText("Please record milk")).toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole("button", { name: "New chat" })).toBeEnabled());
+  });
+
+  it("keeps the current transcript after a failed history read and retries the selected session", async () => {
+    renderChat();
+    const history = () => fireEvent.click(screen.getByRole("button", { name: "History" }));
+    history();
+    fireEvent.click(screen.getByRole("button", { name: "Older conversation" }));
+    await screen.findByText("Older reply");
+    api.loadMessages.mockResolvedValueOnce({ data: null, error: { message: "Offline" } });
+    history();
+    fireEvent.click(screen.getByRole("button", { name: "Another conversation" }));
+    const error = await screen.findByRole("alert");
+    expect(error).toHaveTextContent("Couldn't open this conversation");
+    expect(error).not.toHaveTextContent("Offline");
+    history();
+    expect(screen.getByText("Older reply")).toBeVisible();
+    history();
+    api.loadMessages.mockResolvedValueOnce({ data: [{ role: "assistant", content: "Other reply" }] });
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(await screen.findByText("Other reply")).toBeVisible();
+    expect(api.loadMessages).toHaveBeenLastCalledWith("other");
   });
 
   it("prevents overlapping history loads and a new conversation during history loading", async () => {
@@ -187,14 +258,61 @@ describe("AI chat interaction safety", () => {
     fireEvent.click(screen.getByRole("button", { name: "Older conversation" }));
     fireEvent.contextMenu(await screen.findByText("First reply"));
     fireEvent.click(screen.getByRole("button", { name: "Regenerate" }));
-    expect(await screen.findByRole("status", { name: "AI is typing" })).toBeInTheDocument();
-    expect(api.invoke).toHaveBeenCalledWith("ai-chat", { body: {
+    expect(await screen.findByText("Thinking")).toBeInTheDocument();
+    expect(api.invoke).toHaveBeenCalledWith("ai-chat", { signal: expect.any(AbortSignal), body: {
+      stream:true,
       session_id: "older",
       messages: [{ role: "user", content: "First question" }],
     } });
     await act(async () => { reply.resolve({ data: { result: { summary: "New reply" } }, error: null }); });
     expect(await screen.findByText("New reply")).toBeInTheDocument();
     expect(screen.getByText("Later question")).toBeInTheDocument();
-    expect(screen.queryByRole("status", { name: "AI is typing" })).not.toBeInTheDocument();
+    expect(screen.queryByText("Thinking")).not.toBeInTheDocument();
   });
+  it("renders the first delta before completion and withholds operations until the final event", async () => {
+    let writer!: ReadableStreamDefaultController<Uint8Array>;
+    const response = new Response(new ReadableStream<Uint8Array>({start(controller) { writer=controller; }}),{headers:{"Content-Type":"text/event-stream"}});
+    const send = (event: unknown) => writer.enqueue(new TextEncoder().encode("data: "+JSON.stringify(event)+"\n\n"));
+    api.invoke.mockResolvedValue({data:response,error:null});
+    renderChat();
+    fireEvent.keyDown(enterMessage(),{key:"Enter"});
+    await waitFor(()=>expect(api.invoke).toHaveBeenCalledOnce());
+    await act(async () => {send({type:"stage",stage:"writing"});send({type:"delta",text:"Checking milk"});});
+    expect(await screen.findByText("Checking milk")).toBeVisible();
+    expect(screen.queryByRole("button",{name:"Confirm"})).toBeNull();
+    await act(async () => {send({type:"done",result:previewResponse.data.result});writer.close();});
+    expect(await screen.findByRole("button",{name:"Confirm"})).toBeVisible();
+    expect(api.insertPantry).not.toHaveBeenCalled();
+  });
+
+  it("stops a long answer and keeps its partial text without applying operations", async () => {
+    let writer!: ReadableStreamDefaultController<Uint8Array>;
+    let signal!: AbortSignal;
+    api.invoke.mockImplementation(async (_name, options) => {
+      signal = options.signal;
+      const body = new ReadableStream<Uint8Array>({
+        start(controller) {
+          writer = controller;
+          signal.addEventListener("abort", () => controller.error(new Error("aborted")), {once:true});
+        },
+      });
+      return {data:new Response(body),error:null};
+    });
+    renderChat();
+    const input = enterMessage();
+    vi.useFakeTimers();
+    try {
+      await act(async () => { fireEvent.keyDown(input,{key:"Enter"}); });
+      await act(async () => {
+        writer.enqueue(new TextEncoder().encode('data: {"type":"delta","text":"First words"}\n\n'));
+        await vi.advanceTimersByTimeAsync(10000);
+      });
+      fireEvent.click(screen.getByRole("button",{name:"Stop reply"}));
+      await act(async () => {});
+      expect(signal.aborted).toBe(true);
+      expect(screen.getByText(/First words.*Reply stopped/s)).toBeVisible();
+      expect(api.insertPantry).not.toHaveBeenCalled();
+    } finally { vi.useRealTimers(); }
+  });
+
 });
