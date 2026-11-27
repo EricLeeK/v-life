@@ -1,3 +1,4 @@
+import { RecordDeleteButton } from "@/components/RecordDeleteButton";
 import { markdownTypography } from "@/components/ui/typography";
 import { moduleFigure } from "@/components/concepts/catalog";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -271,7 +272,7 @@ export default function ThoughtsPage() {
                     aria-hidden="true"
                     layoutId="thought-tag-pill"
                     className="pointer-events-none absolute inset-0 z-0 rounded-[inherit] bg-[hsl(var(--action))]"
-                    transition={reduced ? { duration: 0 } : motionTokens.spring.responsive}
+                    transition={reduced ? { duration: 0 } : motionTokens.transition.indicator}
                   />
                 )}
                 <span className="relative z-10">{t("全部", "All")}</span>
@@ -293,7 +294,7 @@ export default function ThoughtsPage() {
                         aria-hidden="true"
                         layoutId="thought-tag-pill"
                         className="pointer-events-none absolute inset-0 z-0 rounded-[inherit] bg-[hsl(var(--action))]"
-                        transition={reduced ? { duration: 0 } : motionTokens.spring.responsive}
+                        transition={reduced ? { duration: 0 } : motionTokens.transition.indicator}
                       />
                     )}
                     <span className="relative z-10 inline-flex items-center">
@@ -404,7 +405,38 @@ export default function ThoughtsPage() {
         </div>
 
         {filtered.length === 0 ? (
-          <CollectionFeedback loading={isLoading} error={error} retry={refetch}>
+          <CollectionFeedback
+            loading={isLoading}
+            error={error}
+            retry={refetch}
+            skeleton={
+              <div className="thought-masonry animate-pulse" aria-hidden="true">
+                {[3, 2, 4, 2, 3, 2].map((lines, idx) => (
+                  <Card key={idx} className="thought-card overflow-hidden">
+                    <CardContent className="p-4">
+                      <div className="mb-3 flex items-center gap-2">
+                        <div className="h-4 w-4 shrink-0 rounded bg-muted" />
+                        <div className="h-4 rounded bg-muted" style={{ width: `${55 + (idx % 3) * 12}%` }} />
+                      </div>
+                      <div className="space-y-2">
+                        {Array.from({ length: lines }, (_, lineIdx) => (
+                          <div
+                            key={lineIdx}
+                            className="h-3 rounded bg-muted/75"
+                            style={{ width: lineIdx === lines - 1 ? "68%" : "100%" }}
+                          />
+                        ))}
+                      </div>
+                      <div className="mt-4 flex items-center gap-2">
+                        <div className="h-5 w-12 rounded-full bg-muted/70" />
+                        <div className="ml-auto h-3 w-16 rounded bg-muted/60" />
+                      </div>
+                    </CardContent>
+                  </Card>
+                ))}
+              </div>
+            }
+          >
             <EmptyState figure={moduleFigure.thoughts}
               title={selectedTag ? t("这个标签下还没有随想", "No thoughts with this tag") : t("先留下一个念头", "Leave a thought here")}
               hint={selectedTag ? t("换个标签，看看其他记录。", "Choose another tag to find your thoughts.") : t("一句话、一个问题，或今天值得记住的小事。", "A sentence, a question, or something worth remembering.")}
@@ -419,7 +451,7 @@ export default function ThoughtsPage() {
               <Card
                 key={thought.id}
                 data-flip-id={thought.id}
-                data-thought-card-id={thought.id}
+                data-search-id={thought.id} data-thought-card-id={thought.id}
                 role="listitem"
                 style={{ "--i": i } as React.CSSProperties & { "--i": number }}
                 className="thought-card enter-up hover:border-primary/20 transition-colors overflow-hidden"
@@ -433,7 +465,7 @@ export default function ThoughtsPage() {
                     <div className="flex gap-1 shrink-0">
                       <Button variant="ghost" size="icon" aria-label={t("编辑随想", "Edit thought")} className="h-7 w-7" onClick={(e) => { recordOriginElement(e.currentTarget.closest("[data-thought-card-id]") ?? e.currentTarget); openEdit(thought); }}><Edit2 className="h-3 w-3" /></Button>
                       <Button data-thought-zen-btn variant="ghost" size="icon" aria-label={t("专注编辑随想", "Focus edit thought")} className="h-7 w-7" onClick={(e) => { void openZenEdit(thought, e.currentTarget); }}><Focus className="h-3 w-3" /></Button>
-                      <Button variant="ghost" size="icon" aria-label={t("删除随想", "Delete thought")} className="h-7 w-7 text-destructive" onClick={() => deleteMutation.mutate(thought.id)}><Trash2 className="h-3 w-3" /></Button>
+                      <RecordDeleteButton label={t("删除随想", "Delete thought")} className="h-7 w-7 text-destructive" onDelete={() => deleteMutation.mutateAsync(thought.id)}><Trash2 className="h-3 w-3" /></RecordDeleteButton>
                     </div>
                   </div>
                   <div className="thought-card-markdown">

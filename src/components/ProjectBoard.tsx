@@ -1,6 +1,8 @@
+import { getErrorMessage } from "@/lib/errorMessage";
 import { Heading, Paragraph } from "@/components/ui/typography";
 import { ProjectIcon } from "./projects/ProjectIcon";
 import { LayoutGroup, motion, useReducedMotion } from "motion/react";
+import { motionTokens } from "@/lib/motion-tokens";
 import { useId } from "react";
 
 import { useState, useMemo, useEffect } from "react";
@@ -17,7 +19,6 @@ import { CollectionFeedback } from "./concepts/CollectionFeedback";
 import { format, parseISO, isValid, differenceInCalendarDays } from "date-fns";
 import "./projects/project-board.css";
 import { useProjectTasks, useUpdateProjectTask, useUpdateProject, useCreateProjectTask, useDeleteProjectTask } from "@/hooks/useData";
-import { useToast } from "@/hooks/use-toast";
 import { Pencil, Check, Plus, CalendarDays, CheckCircle2, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useLang } from "@/contexts/LanguageContext";
@@ -49,7 +50,6 @@ export function ProjectBoard({ project, onEditProject, onDeleteProject, editMode
   const updateProject = useUpdateProject();
   const createTask = useCreateProjectTask();
   const deleteTask = useDeleteProjectTask();
-  const { toast } = useToast();
   // Local mirror so drag commits re-order the DOM synchronously (FLIP); any
   // server refresh (refetch) becomes the truth again.
   const [localTasks, setLocalTasks] = useState<Tables<"project_tasks">[] | null>(null);
@@ -61,7 +61,9 @@ export function ProjectBoard({ project, onEditProject, onDeleteProject, editMode
   const [modalType, setModalType] = useState<"task" | "habit" | "milestone">("task");
   const [editingTask, setEditingTask] = useState<ProjectTask | null>(null);
   const [deletingTask, setDeletingTask] = useState<Tables<"project_tasks"> | null>(null);
+  const [saveError, setSaveError] = useState("");
   const [saving, setSaving] = useState(false);
+  const [deleteFailure, setDeleteFailure] = useState("");
   const [deleting, setDeleting] = useState(false);
 
   const filteredTasks = useMemo(() => {
@@ -76,8 +78,11 @@ export function ProjectBoard({ project, onEditProject, onDeleteProject, editMode
   const targetDate = project.target_date ? parseISO(project.target_date) : null;
   const daysLeft = targetDate && isValid(targetDate) ? differenceInCalendarDays(targetDate, new Date()) : null;
 
+  const [failedMove, setFailedMove] = useState<{ id: string; status: string; index: number; reason: string } | null>(null);
+  const [syncFailed, setSyncFailed] = useState(false);
   const handleBoardMove = async (id: string, status: string, index: number) => {
     if (moving) return;
+    setFailedMove(null);
     const next = moveProjectItem(tasks, id, status, index, filteredTasks.map(task => task.id));
     if (next.every((task, i) => task.status === tasks[i].status && task.sort_order === tasks[i].sort_order)) return;
     setLocalTasks(next);
@@ -87,7 +92,7 @@ export function ProjectBoard({ project, onEditProject, onDeleteProject, editMode
       await moveMutation.mutateAsync({ projectId: project.id, id, status, order, next });
     } catch (error) {
       setLocalTasks(null);
-      toast({ title: t("移动未保存，已恢复原状态", "Move was not saved; original state restored"), description: error instanceof Error ? error.message : String(error), variant: "destructive" });
+      setFailedMove({ id, status, index, reason: getErrorMessage(error) });
     } finally { setMoving(false); }
   };
 
@@ -100,28 +105,30 @@ export function ProjectBoard({ project, onEditProject, onDeleteProject, editMode
     setDefaultStatus(status);
     setModalType(type);
     setEditingTask(null);
-    setTaskModalOpen(true);
+    setSaveError(""); setTaskModalOpen(true);
   };
 
   const openEditModal = (task: ProjectTask) => {
     setModalType(task.type === "habit" || task.type === "milestone" ? task.type : "task");
     setEditingTask(task);
-    setTaskModalOpen(true);
+    setSaveError(""); setTaskModalOpen(true);
   };
 
   const syncProgress = async (nextTasks: Pick<ProjectTask, "type"|"status"|"weight">[]) => {
     const progress = computeProgress(nextTasks);
+    setSyncFailed(false);
     if (progress !== project.progress) {
       try {
         await updateProject.mutateAsync({ id: project.id, progress });
       } catch (error) {
-        toast({ title: t("工作项已更新，但进度同步失败", "Item updated, but progress sync failed"), description: error instanceof Error ? error.message : String(error), variant: "destructive" });
+        setSyncFailed(true);
       }
     }
   };
 
   const handleSaveTask = async (values: TaskFormValues) => {
     if (saving) return;
+    setSaveError("");
     setSaving(true);
     try {
       if (editingTask) {
@@ -134,7 +141,7 @@ export function ProjectBoard({ project, onEditProject, onDeleteProject, editMode
       setTaskModalOpen(false);
       setEditingTask(null);
     } catch (error) {
-      toast({ title: t("保存失败", "Save failed"), description: error instanceof Error ? error.message : String(error), variant: "destructive" });
+      setSaveError(t("保存失败，请重试", "Save failed. Try again.") + " · " + (error instanceof Error ? error.message : String(error)));
     } finally {
       setSaving(false);
     }
@@ -143,12 +150,13 @@ export function ProjectBoard({ project, onEditProject, onDeleteProject, editMode
   const handleDeleteTask = async () => {
     if (!deletingTask || deleting) return;
     setDeleting(true);
+    setDeleteFailure("");
     try {
       await deleteTask.mutateAsync({ id: deletingTask.id, project_id: project.id });
       await syncProgress(tasks.filter(task => task.id !== deletingTask.id));
       setDeletingTask(null);
     } catch (error) {
-      toast({ title: t("删除失败", "Delete failed"), description: error instanceof Error ? error.message : String(error), variant: "destructive" });
+      setDeleteFailure(t("删除失败", "Delete failed") + " · " + getErrorMessage(error));
     } finally {
       setDeleting(false);
     }
@@ -184,17 +192,19 @@ export function ProjectBoard({ project, onEditProject, onDeleteProject, editMode
         <div className="project-board-summary">
           <div className="project-summary-stats">
             {targetDate && isValid(targetDate) && <span><CalendarDays className="h-3.5 w-3.5" />{format(targetDate,"yyyy/MM/dd")}<span>{daysLeft! < 0 ? t(`逾期 ${-daysLeft!} 天`, `${-daysLeft!} days overdue`) : daysLeft === 0 ? t("今天截止", "Due today") : t(`剩余 ${daysLeft} 天`, `${daysLeft} days left`)}</span></span>}
-            <span><CheckCircle2 className="h-3.5 w-3.5 is-complete" /><strong>{completedCount}</strong> / {countable.length} {t("已完成", "done")}</span>
-            <span title={t("按任务和里程碑权重计算，习惯不计入", "Weighted tasks and milestones; habits excluded")}><strong>{progress}%</strong> {t("加权进度", "weighted progress")}</span>
+            <span><CheckCircle2 className="h-3.5 w-3.5 is-complete" /><strong>{serverTasks === EMPTY_TASKS ? "—" : completedCount}</strong> / {serverTasks === EMPTY_TASKS ? "—" : countable.length} {t("已完成", "done")}</span>
+            <span title={t("按任务和里程碑权重计算，习惯不计入", "Weighted tasks and milestones; habits excluded")}><strong>{serverTasks === EMPTY_TASKS ? "—" : `${progress}%`}</strong> {t("加权进度", "weighted progress")}</span>
           </div>
-          <LayoutGroup id={filterId}><div className="project-filters" aria-label={t("筛选工作项", "Filter items")}>{filters.map(f => <button key={f.key} type="button" disabled={moving} aria-pressed={filter === f.key} onClick={() => setFilter(f.key)}>{filter === f.key && <motion.span className="project-filter-slider" layoutId="project-filter" transition={reducedMotion ? {duration:0} : {type:"spring",stiffness:420,damping:34}} />}<span className="project-filter-text">{f.label}</span></button>)}</div></LayoutGroup>
+          <LayoutGroup id={filterId}><div className="project-filters" aria-label={t("筛选工作项", "Filter items")}>{filters.map(f => <button key={f.key} type="button" disabled={moving} aria-pressed={filter === f.key} onClick={() => setFilter(f.key)}>{filter === f.key && <motion.span className="project-filter-slider" layoutId="project-filter" transition={reducedMotion ? {duration:0} : motionTokens.transition.indicator} />}<span className="project-filter-text">{f.label}</span></button>)}</div></LayoutGroup>
         </div>
         <div className="project-distribution" aria-label={t("各状态事项数量分布", "Item distribution by status")}>{columns.map(col => <span key={col.id} data-status={col.id} style={{ flexGrow: filteredTasks.filter(task => task.status === col.id).length || (filteredTasks.length ? 0 : 1), flexBasis: 0 }} />)}</div>
       </header>
-      {isLoading || error ? <div className="p-8"><CollectionFeedback loading={isLoading} error={error} retry={refetch}><span /></CollectionFeedback></div> :
-        <WeightedTaskGrid items={filteredTasks} columns={columns} disabled={editMode || moving} onMove={handleBoardMove} onAdd={status => openAddModal("task", status)} labelItem={task => task.title}
-          renderItem={task => <ProjectWorkCard task={task} onAddToday={() => arrange.mutate({ id: task.id, projectId: project.id, action: "add" })}
-            inToday={task.today_date === day} addingToday={arrange.isPending && arrange.variables?.id === task.id} disabled={moving} editMode={editMode} onEdit={() => openEditModal(task)} onDelete={() => setDeletingTask(task)} onComplete={done => handleMilestoneToggle(task, done)} />} />}
+      {error && <CollectionFeedback error={error} retry={refetch}>{null}</CollectionFeedback>}
+      {
+        <WeightedTaskGrid loading={isLoading} unavailable={!!error && serverTasks === EMPTY_TASKS} items={filteredTasks} columns={columns} disabled={editMode || moving} onMove={handleBoardMove} onAdd={status => openAddModal("task", status)} labelItem={task => task.title}
+          renderItem={task => <><ProjectWorkCard task={task} onAddToday={() => arrange.mutate({ id: task.id, projectId: project.id, action: "add" })}
+            inToday={task.today_date === day} addingToday={arrange.isPending && arrange.variables?.id === task.id} disabled={moving} editMode={editMode} onEdit={() => openEditModal(task)} onDelete={() => setDeletingTask(task)} onComplete={done => handleMilestoneToggle(task, done)} />{failedMove?.id === task.id && <div role="alert" className="text-xs text-destructive">{failedMove.reason} <button onClick={() => void handleBoardMove(task.id, failedMove.status, failedMove.index)}>{t("重试移动", "Retry move")}</button></div>}</>} />}
+      {syncFailed && <div role="alert" className="text-sm">{t("工作项已保存，进度同步失败", "Item saved. Progress sync failed.")} <button onClick={() => void syncProgress(tasks)}>{t("重试", "Retry")}</button></div>}
       <div className="project-save-status" role="status">{moving ? <span className="inline-flex items-center gap-1.5"><Loader2 className="h-3 w-3 animate-spin" />{t("正在保存…", "Saving…")}</span> : t("拖动卡片调整状态 · 里程碑可一键完成 · 习惯独立打卡", "Drag to move · Complete milestones · Check in habits")}</div>
       <TaskModal
         open={taskModalOpen}
@@ -204,9 +214,9 @@ export function ProjectBoard({ project, onEditProject, onDeleteProject, editMode
         initial={editingTask}
         defaultType={modalType}
         defaultStatus={defaultStatus}
-        pending={saving}
+        pending={saving} saveError={saveError}
       />
-      <ProjectDeleteDialog name={deletingTask?.title ?? null} pending={deleting} onCancel={() => setDeletingTask(null)} onConfirm={handleDeleteTask} />
+      <ProjectDeleteDialog name={deletingTask?.title ?? null} pending={deleting} error={deleteFailure} onCancel={() => { setDeletingTask(null); setDeleteFailure(""); }} onConfirm={handleDeleteTask} />
     </div>
   );
 }

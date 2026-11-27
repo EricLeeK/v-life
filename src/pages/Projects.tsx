@@ -1,3 +1,4 @@
+import { useSearchTarget } from "@/components/SearchFocus";
 import { taskCategories } from "@/lib/taskCategories";
 import { moduleFigure } from "@/components/concepts/catalog";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -9,6 +10,7 @@ import { ProjectSidebar } from "@/components/ProjectSidebar";
 import { ProjectBoard } from "@/components/ProjectBoard";
 import { ProjectModal } from "@/components/ProjectModal";
 import { ProjectDeleteDialog } from "@/components/ProjectDeleteDialog";
+import { ProjectsSkeleton } from "@/components/projects/ProjectsSkeleton";
 import {
   todoHooks,
   useProjects,
@@ -29,13 +31,15 @@ export default function ProjectsPage() {
   const { toast } = useToast();
   const { t } = useLang();
 
-  const [selectedId, setSelectedId] = useState<string | undefined>();
+  const target = useSearchTarget();
+  const [selectedId, setSelectedId] = useState(target.get("project") ?? undefined);
   const [switchDir, setSwitchDir] = useState<-1 | 0 | 1>(0);
   const prevSelectedIdRef = useRef<string | undefined>(undefined);
   const [projectModalOpen, setProjectModalOpen] = useState(false);
   const [editingProject, setEditingProject] = useState<any>(null);
   const [editMode, setEditMode] = useState(false);
   const [deletingProject, setDeletingProject] = useState<Tables<"projects"> | null>(null);
+  const [saveError, setSaveError] = useState("");
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
 
@@ -58,10 +62,13 @@ export default function ProjectsPage() {
     }
   }, [projects, selectedId]);
 
-  const selectedProject = projects.find((p) => p.id === selectedId);
+  const fallbackProject = projects.find((p) => p.status === "active") ?? projects[0];
+  const selectedProject = projects.find((p) => p.id === selectedId) ?? fallbackProject;
+  const effectiveSelectedId = selectedProject?.id;
 
   const handleSaveProject = async (values: any) => {
     if (saving) return;
+    setSaveError("");
     setSaving(true);
     try {
       if (editingProject) {
@@ -73,7 +80,7 @@ export default function ProjectsPage() {
       setProjectModalOpen(false);
       setEditingProject(null);
     } catch (e: any) {
-      toast({ title: t("保存失败", "Save failed"), description: e.message, variant: "destructive" });
+      setSaveError(t("保存失败，请重试", "Save failed. Try again.") + " · " + (e.message));
     } finally {
       setSaving(false);
     }
@@ -98,52 +105,60 @@ export default function ProjectsPage() {
 
   const handleEditProject = (project: any) => {
     setEditingProject(project);
-    setProjectModalOpen(true);
+    setSaveError(""); setProjectModalOpen(true);
   };
 
   return (
     <AppLayout title={t("项目管理", "Projects")} fullBleed>
       <div className="flex h-full flex-col md:flex-row gap-0">
-        {projects.length > 0 && <div className="flex items-center gap-3 border-b border-border bg-card p-3 md:hidden">
-          <label className="sr-only" htmlFor="mobile-project">{t("选择项目", "Select project")}</label>
-          <select id="mobile-project" value={selectedId ?? ""} onChange={event => selectProjectWithDirection(event.target.value)} className="min-h-11 min-w-0 flex-1 rounded-md border border-input bg-background px-3 text-base text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring">
-            {projects.map(project => <option key={project.id} value={project.id}>{project.name}</option>)}
-          </select>
-          <Button className="min-h-11 shrink-0" onClick={() => { setEditingProject(null); setProjectModalOpen(true); }}>{t("新建项目", "New project")}</Button>
-        </div>}
-        {projects.length > 0 && <div className="hidden md:block md:w-56 shrink-0 border-r border-border overflow-y-auto project-scroll-region">
-          <ProjectSidebar
-            projects={projects}
-            selectedId={selectedId}
-            onSelect={selectProjectWithDirection}
-            onAdd={() => {
-              setEditingProject(null);
-              setProjectModalOpen(true);
-            }}
-            onEdit={handleEditProject}
-          />
-        </div>}
-        <div className="flex-1 min-w-0 overflow-auto project-scroll-region">
-          {selectedProject ? (
-            <div key={selectedProject.id} className={switchDir > 0 ? "continuity-slide-up h-full" : switchDir < 0 ? "continuity-slide-down h-full" : "h-full"}>
-              <ProjectBoard
-                project={selectedProject}
-                onEditProject={() => handleEditProject(selectedProject)}
-                onDeleteProject={() => setDeletingProject(selectedProject)}
-                editMode={editMode}
-                onToggleEditMode={() => setEditMode(value => !value)}
+        {isLoading ? (
+          <div role="status" aria-busy="true" aria-label={t("正在加载项目", "Loading projects")} className="flex h-full min-h-0 w-full flex-1">
+            <ProjectsSkeleton />
+          </div>
+        ) : (
+          <>
+            {projects.length > 0 && <div className="flex items-center gap-3 border-b border-border bg-card p-3 md:hidden">
+              <label className="sr-only" htmlFor="mobile-project">{t("选择项目", "Select project")}</label>
+              <select id="mobile-project" value={effectiveSelectedId ?? ""} onChange={event => selectProjectWithDirection(event.target.value)} className="min-h-11 min-w-0 flex-1 rounded-md border border-input bg-background px-3 text-base text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring">
+                {projects.map(project => <option key={project.id} value={project.id}>{project.name}</option>)}
+              </select>
+              <Button className="min-h-11 shrink-0" onClick={() => { setEditingProject(null); setSaveError(""); setProjectModalOpen(true); }}>{t("新建项目", "New project")}</Button>
+            </div>}
+            {projects.length > 0 && <div className="hidden md:block md:w-56 shrink-0 border-r border-border overflow-y-auto project-scroll-region">
+              <ProjectSidebar
+                projects={projects}
+                selectedId={effectiveSelectedId}
+                onSelect={selectProjectWithDirection}
+                onAdd={() => {
+                  setEditingProject(null);
+                  setSaveError(""); setProjectModalOpen(true);
+                }}
+                onEdit={handleEditProject}
               />
+            </div>}
+            <div className="flex-1 min-w-0 overflow-auto project-scroll-region">
+              {selectedProject ? (
+                <div key={selectedProject.id} data-search-id={selectedProject.id} className={switchDir > 0 ? "continuity-slide-up h-full" : switchDir < 0 ? "continuity-slide-down h-full" : "h-full"}>
+                  <ProjectBoard
+                    project={selectedProject}
+                    onEditProject={() => handleEditProject(selectedProject)}
+                    onDeleteProject={() => setDeletingProject(selectedProject)}
+                    editMode={editMode}
+                    onToggleEditMode={() => setEditMode(value => !value)}
+                  />
+                </div>
+              ) : (
+                <div className="flex min-h-96 h-full items-center justify-center">
+                  <CollectionFeedback loading={false} error={error} retry={refetch}>
+                    <EmptyState figure={moduleFigure.projects} title={t("把一个想法，拆成可完成的事", "Build an idea, one layer at a time")}
+                      hint={t("新建项目，用任务、习惯和里程碑推进它。", "Create a project and move it forward with tasks, habits and milestones.")}
+                      action={<Button onClick={() => { setEditingProject(null); setSaveError(""); setProjectModalOpen(true); }}>{t("新建项目", "Create a project")}</Button>} />
+                  </CollectionFeedback>
+                </div>
+              )}
             </div>
-          ) : (
-            <div className="flex min-h-96 h-full items-center justify-center">
-              <CollectionFeedback loading={isLoading} error={error} retry={refetch}>
-                <EmptyState figure={moduleFigure.projects} title={t("把一个想法，拆成可完成的事", "Build an idea, one layer at a time")}
-                  hint={t("新建项目，用任务、习惯和里程碑推进它。", "Create a project and move it forward with tasks, habits and milestones.")}
-                  action={<Button onClick={() => { setEditingProject(null); setProjectModalOpen(true); }}>{t("新建项目", "Create a project")}</Button>} />
-              </CollectionFeedback>
-            </div>
-          )}
-        </div>
+          </>
+        )}
       </div>
       <ProjectModal
         categories={taskCategories(todos, projects)}
@@ -151,7 +166,7 @@ export default function ProjectsPage() {
         onOpenChange={setProjectModalOpen}
         onSave={handleSaveProject}
         initial={editingProject}
-        pending={saving}
+        pending={saving} saveError={saveError}
       />
       <ProjectDeleteDialog name={deletingProject?.name ?? null} project pending={deleting} onCancel={() => setDeletingProject(null)} onConfirm={handleDeleteProject} />
     </AppLayout>

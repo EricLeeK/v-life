@@ -83,6 +83,17 @@ describe("LearningNotePanel", () => {
     );
   });
 
+  it("leaves a failed deletion on the current note and retries it", async () => {
+    const remove = vi.fn().mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce(undefined);
+    render(<LearningNotePanel course={course} notes={notes} onCreateNote={vi.fn()} onSaveNote={vi.fn()} onDeleteNote={remove} />);
+    fireEvent.click(screen.getByRole("button", { name: "删除笔记" }));
+    fireEvent.click(screen.getByRole("button", { name: "再次点击确认删除" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("offline");
+    expect(screen.getByRole("heading", { name: "Chain rule" })).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "重试删除" }));
+    await waitFor(() => expect(remove).toHaveBeenCalledTimes(2));
+  });
+
   it("cancels the pending delete when clicking outside the delete button", () => {
     const onDeleteNote = vi.fn().mockResolvedValue(undefined);
     render(

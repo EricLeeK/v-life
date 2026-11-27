@@ -89,7 +89,8 @@ describe("project edit mode", () => {
     fireEvent.keyDown(item,{key:'ArrowRight'});
     fireEvent.keyDown(screen.getByRole('listitem',{name:'文献综述'}),{key:' '});
     await waitFor(()=>expect(api.move).toHaveBeenCalledWith(expect.objectContaining({id:'t1',status:'in_progress'})));
-    await waitFor(()=>expect(api.toast).toHaveBeenCalledWith(expect.objectContaining({title:'移动未保存，已恢复原状态'})));
+    expect(await screen.findByRole('alert')).toHaveTextContent('offline');
+    expect(screen.getByRole('button',{name:'重试移动'})).toBeVisible();
     expect(screen.getByRole('listitem',{name:'文献综述'}).closest('[data-project-column]')).toHaveAttribute('data-project-column','todo');
   });
   it("keeps this-week and waiting items accessible for editing", () => {
@@ -104,7 +105,7 @@ describe("project edit mode", () => {
       expect(screen.getByRole("button", { name: "编辑等待反馈" })).toBeInTheDocument();
     } finally { api.tasks = original; }
   });
-  it("shows corner actions for board cards without changing the project sidebar", () => {
+  it("shows card actions in the footer during editing and preserves the project sidebar", () => {
     const {container}=render(<ProjectsPage />);
     const sidebar=container.querySelector('.project-sidebar')!.innerHTML;
     expect(screen.queryByRole("button", { name: "删除每日阅读" })).not.toBeInTheDocument();
@@ -115,7 +116,7 @@ describe("project edit mode", () => {
     }
     expect(container.querySelector('.project-sidebar')!.innerHTML).toBe(sidebar);
     expect(screen.getByRole('button',{name:'编辑论文'}).closest('.project-board-title')).not.toBeNull();
-    expect(screen.getByRole('button',{name:'编辑文献综述'}).closest('.project-card-shell')).not.toBeNull();
+    expect(screen.getByRole('button',{name:'编辑文献综述'}).closest('.project-card-meta')).not.toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "完成编辑" }));
     expect(screen.queryByRole("button", { name: "删除每日阅读" })).not.toBeInTheDocument();
   });
@@ -163,7 +164,7 @@ describe("project edit mode", () => {
     fireEvent.click(screen.getByRole("button", { name: "编辑每日阅读" }));
     fireEvent.change(screen.getByLabelText(/标题/), { target: { value: "保留草稿" } });
     fireEvent.click(screen.getByRole("button", { name: "保存修改" }));
-    await waitFor(() => expect(api.toast).toHaveBeenCalledWith(expect.objectContaining({ title: "保存失败" })));
+    expect(await screen.findByRole("alert")).toHaveTextContent("保存失败，请重试 · network unavailable");
     expect(screen.getByLabelText(/标题/)).toHaveValue("保留草稿");
   });
 
@@ -184,7 +185,7 @@ describe("project edit mode", () => {
     render(<ProjectsPage />); editMode();
     fireEvent.click(screen.getByRole("button", { name: "删除文献综述" }));
     fireEvent.click(screen.getByRole("button", { name: "确认删除" }));
-    await waitFor(() => expect(api.toast).toHaveBeenCalledWith(expect.objectContaining({ title: "删除失败" })));
+    expect(await screen.findByRole("alert")).toHaveTextContent("删除失败 · offline");
     expect(screen.getByRole("alertdialog")).toBeInTheDocument();
     expect(api.updateProject).not.toHaveBeenCalled();
   });

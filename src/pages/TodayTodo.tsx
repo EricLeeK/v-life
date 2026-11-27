@@ -1,3 +1,6 @@
+import { useSearchTarget } from "@/components/SearchFocus";
+import { PastTaskSearchResult } from "@/components/PastTaskSearchResult";
+import { useDelayedBusy } from "@/hooks/useDelayedBusy";
 import { FolderOpen, CalendarMinus, Clock3 } from "lucide-react";
 import { useTodayProjectTasks, useProjectTodayAction } from "@/hooks/useProjectToday";
 import { useUpdateProjectTask } from "@/hooks/useData";
@@ -6,7 +9,10 @@ import { moduleFigure } from "@/components/concepts/catalog";
 import { CollectionFeedback } from "@/components/concepts/CollectionFeedback";
 import { EmptyState } from "@/components/ui/empty-state";
 import { useState, useEffect, useMemo, useRef } from "react";
+import { createPortal } from "react-dom";
 import { LayoutGroup, motion } from "motion/react";
+import { useShellStepBack } from "@/lib/continuity";
+import { motionTokens } from "@/lib/motion-tokens";
 import { AppLayout } from "@/components/AppLayout";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -46,7 +52,7 @@ import { POINTS_FEATURE_ENABLED as POINTS } from "@/lib/featureFlags";
 import { todayPickerItems } from "@/lib/habits";
 import { groupPastDailyTasksByDate, PAST_DATE_LABELS } from "@/lib/pastDailyTasks";
 import { HabitWidgetStack } from "@/components/HabitWidgetStack";
-import { RouteSkeletonBody } from "@/components/routeSkeletons";
+
 
 const DIFFICULTY_CONFIG = {
   easy: { label: { zh: "简单", en: "Easy" }, color: "bg-cat-green-bg text-cat-green", points: 10 },
@@ -74,7 +80,7 @@ function CircularProgress({ value, size = 64 }: { value: number; size?: number }
           stroke="hsl(var(--cat-orange))" strokeWidth="4" fill="transparent"
           strokeDasharray={circumference} strokeDashoffset={offset}
           strokeLinecap="round"
-          style={{ transition: "stroke-dashoffset 480ms cubic-bezier(0.22, 1, 0.36, 1)" }}
+          style={{ transition: "stroke-dashoffset var(--duration-md) var(--ease-out-strong)" }}
         />
       </svg>
       <span className="absolute text-sm font-semibold text-foreground font-mono-data">
@@ -92,6 +98,7 @@ function RewardPopup({ tier, onClose }: { tier: string; onClose: () => void }) {
     silver: { zh: "好的开始！继续加油！", en: "Good start! Keep going!", icon: Star },
   };
   const msg = messages[tier];
+  useShellStepBack(Boolean(msg));
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -121,7 +128,7 @@ function RewardPopup({ tier, onClose }: { tier: string; onClose: () => void }) {
 
   if (!msg) return null;
 
-  return (
+  const popup = (
     <div
       ref={popupRef}
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 backdrop-blur-sm"
@@ -144,6 +151,8 @@ function RewardPopup({ tier, onClose }: { tier: string; onClose: () => void }) {
       </div>
     </div>
   );
+
+  return typeof document !== "undefined" ? createPortal(popup, document.body) : popup;
 }
 
 const calculateXpFrom4D = (evalObj: any) => {
@@ -227,7 +236,7 @@ export default function TodayTodoPage() {
   const { toast } = useToast();
 
   const { data: todayTasks = [], isLoading: tasksLoading, error: tasksError, refetch: reloadTasks } = useTodayTasks();
-  const { data: pastTasks = [] } = usePastIncompleteDailyTasks();
+  const { data: pastTasks = [], isLoading: pastLoading, error: pastError, refetch: reloadPast } = usePastIncompleteDailyTasks();
   const { data: userPoints } = useUserPoints();
   const addToToday = useAddToToday();
   const moveDailyTaskToToday = useMoveDailyTaskToToday();
@@ -262,6 +271,9 @@ export default function TodayTodoPage() {
   const [adjustingFeedback, setAdjustingFeedback] = useState<string>("");
 
   const todayStr = getLocalDateString(new Date(), settings?.day_start_hour || 0);
+  const target = useSearchTarget();
+  const requestedDay = target.get("day");
+  const requestedTask = target.get("focus");
   const projectQuery = useTodayProjectTasks(todayStr);
   const projectTasks = projectQuery.data ?? [];
   const projectGroups = new Map<string, typeof projectTasks>();
@@ -326,7 +338,9 @@ export default function TodayTodoPage() {
   const totalCount = todayTasks.length + projectTasks.length;
   const progressPct = totalCount > 0 ? (completedCount / totalCount) * 100 : 0;
   const { remainingMinutes, remainingCount, unestimatedCount } = summarizeRemainingTaskTime(todayTasks, projectTasks);
-  const timeLoading = projectQuery.isLoading;
+  const timeLoading = tasksLoading || projectQuery.isLoading;
+  const showTodayWait = useDelayedBusy(Boolean(tasksLoading));
+  const showPastWait = useDelayedBusy(Boolean(pastLoading));
   const timeIncomplete = Boolean(tasksError || projectQuery.error);
   const remainingTimeLabel = timeLoading || timeIncomplete || (remainingCount > 0 && remainingMinutes === 0)
     ? "—"
@@ -344,8 +358,10 @@ export default function TodayTodoPage() {
           : `${t(`还剩 ${remainingCount} 项`, `${remainingCount} tasks left`)}${unestimatedCount > 0 ? t(` · ${unestimatedCount} 项未设置用时`, ` · ${unestimatedCount} without estimates`) : ""}`;
 
   const handleAddDialogOpen = (open: boolean) => {
+    if (batchTotal > 0) return;
     setAddDialogOpen(open);
     if (open) {
+      setBatchError("");
       setSelectedTodos([]);
       setManualDifficulties({});
       setEstimatedDifficulties({});
@@ -452,7 +468,11 @@ export default function TodayTodoPage() {
     return manualDifficulties[todoId] || estimatedDifficulties[todoId] || "medium";
   };
 
+  const [batchError, setBatchError] = useState("");
+  const [batchTotal, setBatchTotal] = useState(0);
   const handleConfirmAdd = async () => {
+    setBatchError("");
+    setBatchTotal(selectedTodos.length);
     try {
       for (const todoId of selectedTodos) {
         const eval4d = POINTS ? estimatedEvaluations[todoId] : undefined;
@@ -464,6 +484,7 @@ export default function TodayTodoPage() {
           base_points: pts,
           metadata: eval4d || {},
         });
+        setSelectedTodos(previous => previous.filter(id => id !== todoId));
       }
       setAddDialogOpen(false);
       setManualDifficulties({});
@@ -471,12 +492,10 @@ export default function TodayTodoPage() {
       setAdjustMode(false);
       toast({ title: lang === "zh" ? "已添加到今天" : "Added to today" });
     } catch (err: any) {
-      toast({
-        title: t("添加失败", "Failed to add tasks"),
-        description: err.message,
-        variant: "destructive"
-      });
+      setBatchError(t("未完成的任务仍已选中，可再次提交", "Remaining tasks are selected. Submit again.") + " · " + err.message);
       throw err;
+    } finally {
+      setBatchTotal(0);
     }
   };
 
@@ -485,10 +504,28 @@ export default function TodayTodoPage() {
     [pastTasks, todayStr],
   );
 
+  const [completionStatus, setCompletionStatus] = useState<Record<string, { saving: boolean; desired: boolean; error?: string }>>({});
+  const writeCompletion = async (id: string, desired: boolean) => {
+    if (completionStatus[id]?.saving) return;
+    setCompletionStatus(previous => ({ ...previous, [id]: { saving: true, desired } }));
+    try {
+      await completeTask.mutateAsync({ id, is_completed: desired });
+      setCompletionStatus(previous => { const next = { ...previous }; delete next[id]; return next; });
+    } catch (error) {
+      setCompletionStatus(previous => ({ ...previous, [id]: { saving: false, desired, error: error instanceof Error ? error.message : String(error) } }));
+    }
+  };
+  const completionFeedback = (id: string) => {
+    const status = completionStatus[id];
+    if (!status) return null;
+    return status.saving ? <span role="status" className="text-xs text-muted-foreground">{t("保存中", "Saving")}</span>
+      : <span role="alert" className="text-xs text-destructive">{status.error} <Button size="sm" variant="ghost" onClick={() => void writeCompletion(id, status.desired)}>{t("重试", "Retry")}</Button></span>;
+  };
+
   const handleComplete = (task: any) => {
     const isNowCompleted = !task.is_completed;
     // Optimistic UI via useCompleteDailyTask.onMutate — same pattern as Todos
-    completeTask.mutate({ id: task.id, is_completed: isNowCompleted });
+    void writeCompletion(task.id, isNowCompleted);
 
     if (POINTS && isNowCompleted) {
       const newCompletedCount = todayTasks.filter((t: any) => (t.id === task.id ? true : t.is_completed)).length;
@@ -506,7 +543,7 @@ export default function TodayTodoPage() {
 
   const handleCompletePast = (task: any) => {
     if (task.is_completed) return;
-    completeTask.mutate({ id: task.id, is_completed: true });
+    void writeCompletion(task.id, true);
   };
 
   const handleMovePastToToday = async (task: any) => {
@@ -625,14 +662,14 @@ export default function TodayTodoPage() {
     const has4D = meta.cognitive_level != null;
     return (
       <motion.div
-        key={task.id}
+        key={task.id} data-search-id={task.id}
         layout="position"
         layoutId={`daily-${task.todo_id || task.id}`}
-        transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+        transition={motionTokens.transition.reflow}
       >
       <Card
         style={{ ['--i' as any]: i }}
-        className={`bg-card border-border shadow-sm transition-[opacity,background-color] duration-300 ease-out ${task.is_completed ? "opacity-60 bg-muted/40" : "hover:shadow-[var(--shadow-raised)]"}`}
+        className={`bg-card border-border shadow-sm transition-[opacity,background-color] duration-sm ease-out ${task.is_completed ? "opacity-60 bg-muted/40" : "hover:shadow-[var(--shadow-raised)]"}`}
       >
         <CardContent className="p-3 px-4">
           <div className="flex items-center gap-3 flex-wrap sm:flex-nowrap">
@@ -643,6 +680,7 @@ export default function TodayTodoPage() {
                 aria-label={task.todos?.title || t("完成任务", "Complete task")}
                 className="accent-[hsl(var(--cat-orange))]"
               />
+                {completionFeedback(task.id)}
             </div>
             <div className="flex-1 min-w-0">
               <TaskContentEditor
@@ -854,13 +892,7 @@ export default function TodayTodoPage() {
     </Card>
   );
 
-  if (tasksLoading) {
-    return (
-      <AppLayout title={t("今日待办", "Today's Todo")}>
-        <RouteSkeletonBody pathname="/today" />
-      </AppLayout>
-    );
-  }
+
 
   const pickTasksBody = (
     <>
@@ -924,11 +956,11 @@ export default function TodayTodoPage() {
                   displayTodos.map((todo: any) => (
                     <label
                       key={todo.id}
-                      className={`flex cursor-pointer items-center gap-3 rounded-lg px-2 py-2 transition-colors duration-200 ${selectedTodos.includes(todo.id) ? "bg-muted" : "hover:bg-muted/60"}`}
+                      className={`flex cursor-pointer items-center gap-3 rounded-lg px-2 py-2 transition-colors duration-press ${selectedTodos.includes(todo.id) ? "bg-muted" : "hover:bg-muted/60"}`}
                     >
                       <input
                         type="checkbox"
-                        checked={selectedTodos.includes(todo.id)}
+                        disabled={batchTotal > 0} checked={selectedTodos.includes(todo.id)}
                         onChange={(e) => {
                           if (e.target.checked) {
                             setSelectedTodos([...selectedTodos, todo.id]);
@@ -1051,6 +1083,8 @@ export default function TodayTodoPage() {
   // Pinned under the sheet body via BottomSheet's footer slot, so it never floats over the list.
   const pickFooter = selectedTodos.length === 0 ? null : (
     <div className="flex items-center gap-2">
+      {batchError && <span role="alert" className="text-xs text-destructive">{batchError}</span>}
+      {batchTotal > 0 && <span role="status">{batchTotal - selectedTodos.length}/{batchTotal}</span>}
       <span className="text-sm text-muted-foreground">{t(`已选 ${selectedTodos.length}`, `${selectedTodos.length} selected`)}</span>
       {POINTS && !adjustMode && Object.keys(estimatedDifficulties).length === 0 && (
         <Button variant="secondary" size="sm" onClick={handleAutoEstimate} disabled={isEstimating}>
@@ -1107,13 +1141,13 @@ export default function TodayTodoPage() {
 
         {/* Progress and remaining time share a single, responsive overview. */}
         <section aria-label={t("今日概览", "Today's overview")} className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-4 rounded-lg border border-border bg-card p-4 lg:grid-cols-[auto_minmax(0,1fr)_minmax(0,1.4fr)_auto] lg:gap-x-5 lg:p-5">
-          <CircularProgress value={progressPct} size={72} />
+          {timeLoading || timeIncomplete ? <div aria-hidden="true" className="h-[72px] w-[72px]" /> : <CircularProgress value={progressPct} size={72} />}
           <div className="min-w-0">
             <Paragraph className="text-sm font-medium text-foreground">
-              {completedCount} / {totalCount} {t("已完成", "completed")}
+              {timeLoading || timeIncomplete ? "—" : `${completedCount} / ${totalCount}`} {t("已完成", "completed")}
             </Paragraph>
             <Paragraph className="text-xs mt-0.5" style={{ color: "hsl(var(--muted-foreground))" }}>
-              {totalCount === 0
+              {timeLoading || timeIncomplete ? remainingTimeHint : totalCount === 0
                 ? t("今天还没有任务，快去添加吧！", "No tasks yet — add some!")
                 : completedCount === totalCount && totalCount > 0
                   ? t("全部完成！太棒了！", "All done! Amazing!")
@@ -1145,7 +1179,7 @@ export default function TodayTodoPage() {
             closeLabel={t("关闭", "Close")}
             footer={pickFooter}
           >
-            {pickTasksBody}
+            <fieldset disabled={batchTotal > 0}>{pickTasksBody}</fieldset>
           </BottomSheet>
         </section>
 
@@ -1194,7 +1228,8 @@ export default function TodayTodoPage() {
           </ul>
         </section>)}
         {/* Task List */}
-        {totalCount === 0 && todayHabits.length === 0 && !projectQuery.isLoading && !projectQuery.error ? (
+        {(tasksLoading || showTodayWait || tasksError) && <CollectionFeedback loading={!tasksError && showTodayWait} error={tasksError} retry={reloadTasks}>{null}</CollectionFeedback>}
+        {totalCount === 0 && !tasksLoading && !showTodayWait && !tasksError && todayHabits.length === 0 && !projectQuery.isLoading && !projectQuery.error ? (
           <CollectionFeedback loading={todosLoading} error={tasksError || todosError} retry={() => { void reloadTasks?.(); void reloadTodos?.(); }}>
           <EmptyState figure={moduleFigure.today} title={t("今天的留白，由你安排", "Make room for today")}
             hint={t("从待办里挑几件事，放进今天的计划。", "Choose a few tasks to focus on today.")}
@@ -1220,8 +1255,10 @@ export default function TodayTodoPage() {
           </div>
         )}
 
+        {requestedTask && requestedDay && requestedDay !== todayStr && !pastLoading && !pastTasks.some(task=>task.id === requestedTask) && <PastTaskSearchResult id={requestedTask} />}
+        {(pastError || showPastWait) && <CollectionFeedback loading={!pastError && showPastWait} error={pastError} errorTitle={t("往期任务读取失败", "Past tasks could not be loaded")} retry={reloadPast}>{null}</CollectionFeedback>}
         {pastTasks.length > 0 && (
-          <Collapsible>
+          <Collapsible defaultOpen={pastTasks.some(task => task.id === requestedTask)}>
             <CollapsibleTrigger asChild>
               <Button
                 variant="ghost"
@@ -1243,7 +1280,7 @@ export default function TodayTodoPage() {
                       {t(PAST_DATE_LABELS[group.label].zh, PAST_DATE_LABELS[group.label].en)}
                     </Heading>
                     {group.tasks.map((task: any) => (
-                      <motion.div key={task.id} layout="position" layoutId={`daily-${task.todo_id || task.id}`} transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}>
+                      <motion.div key={task.id} data-search-id={task.id} layout="position" layoutId={`daily-${task.todo_id || task.id}`} transition={motionTokens.transition.reflow}>
                       <Card className="bg-card border-border shadow-sm">
                         <CardContent className="p-3 px-4">
                           <div className="flex items-center gap-3">
@@ -1252,6 +1289,7 @@ export default function TodayTodoPage() {
                               onCheckedChange={() => handleCompletePast(task)}
                               aria-label={task.todos?.title || t("完成任务", "Complete task")}
                             />
+                {completionFeedback(task.id)}
                             <div className="min-w-0 flex-1">
                               <TaskContentEditor
                                 item={{

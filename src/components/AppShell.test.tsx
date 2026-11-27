@@ -44,7 +44,7 @@ describe("route skeletons", () => {
     expect(routeSkeletonSpec("/todos").kind).toBe("todos");
     expect(routeSkeletonSpec("/today").kind).toBe("today");
     expect(routeSkeletonSpec("/finance").kind).toBe("finance");
-    expect(routeSkeletonSpec("/projects").kind).toBe("workspace");
+    expect(routeSkeletonSpec("/projects").kind).toBe("projects");
     expect(routeSkeletonSpec("/learning-notes").fullBleed).toBe(true);
     expect(routeSkeletonSpec("/fortune").kind).toBe("fortune");
     expect(routeSkeletonSpec("/fortune/tarot").kind).toBe("fortune-reading");
@@ -54,7 +54,7 @@ describe("route skeletons", () => {
 });
 
 describe("AppShell", () => {
-  it("keeps the same navigation through a slow route change and replaces the skeleton when ready", async () => {
+  it("keeps the same navigation through a slow route change without flashing a route skeleton", async () => {
     let finish!: (module: { default: () => React.ReactNode }) => void;
     const NextPage = lazy(() => new Promise<{ default: () => React.ReactNode }>(resolve => { finish = resolve; }));
     render(<MemoryRouter initialEntries={["/"]}><Routes><Route element={<AppShell />}>
@@ -63,8 +63,7 @@ describe("AppShell", () => {
     </Route></Routes></MemoryRouter>);
     const navigation = screen.getByRole("navigation", { name: "主导航" });
     fireEvent.click(screen.getByRole("link", { name: "打开日程" }));
-    const loading = await screen.findByRole("status", { name: "正在加载日程" });
-    expect(loading.querySelector("[skullet-bar]")).toBeInTheDocument();
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
     expect(screen.getByRole("navigation", { name: "主导航" })).toBe(navigation);
     await act(async () => finish({ default: () => <AppLayout title="日程"><p>日程内容</p></AppLayout> }));
     expect(screen.getByText("日程内容")).toBeInTheDocument();
@@ -77,26 +76,15 @@ describe("AppShell", () => {
     layout.mobile = true;
     renderShell("/today");
     expect(screen.getByRole("navigation", { name: "手机导航" })).toBeInTheDocument();
-    expect(screen.getByRole("status", { name: "正在加载今日待办" })).toHaveAttribute("aria-busy", "true");
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
   });
 
-  it("keeps the sidebar mounted and skeletons only the content while a page loads", () => {
+  it("keeps the sidebar mounted while a page chunk is pending", () => {
     renderShell("/schedule");
 
     expect(screen.getByRole("navigation", { name: "主导航" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "切换侧栏" })).toBeInTheDocument();
-    const status = screen.getByRole("status", { name: "正在加载日程" });
-    expect(status).toHaveAttribute("data-skeleton", "schedule");
-    expect(status.closest("main")).not.toBeNull();
-    const calendar = status.querySelector(".h-\\[28rem\\]");
-    expect(calendar).toHaveAttribute("skullet-bar");
-  });
-
-  it("uses a different skeleton for the dashboard", () => {
-    renderShell("/");
-
-    expect(screen.getByRole("navigation", { name: "主导航" })).toBeInTheDocument();
-    expect(screen.getByRole("status", { name: "正在加载首页" })).toHaveAttribute("data-skeleton", "dashboard");
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
   });
 
   it("shares AppShellContext across reloaded module instances so AppChrome never nests", async () => {

@@ -1,12 +1,14 @@
+import { readRecordList } from "@/lib/readRecordList";
+import { useSearchTarget } from "@/components/SearchFocus";
 import { Paragraph } from "@/components/ui/typography";
 import { moduleFigure } from "@/components/concepts/catalog";
 import { EmptyState } from "@/components/ui/empty-state";
 import { CollectionFeedback } from "@/components/concepts/CollectionFeedback";
+import { useDelayedBusy } from "@/hooks/useDelayedBusy";
 import { useState, useEffect, useMemo, useRef } from "react";
 import { useLang } from "@/contexts/LanguageContext";
 import { useDemoMode } from "@/contexts/DemoModeContext";
 import { AppLayout } from "@/components/AppLayout";
-import { RouteSkeletonBody } from "@/components/routeSkeletons";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -34,10 +36,8 @@ function useWeightRecords() {
   const supa = useQuery({
     queryKey: ["weight_records"],
     queryFn: async () => {
-      const { data, error } = await (supabase.from as any)("weight_records")
-        .select("*").order("date", { ascending: true });
-      if (error) throw error;
-      return data as any[];
+      return readRecordList<any>((supabase.from as any)("weight_records")
+        .select("*").order("date", { ascending: true }));
     },
     enabled: !isDemo,
   });
@@ -53,10 +53,8 @@ function useMeasurementRecords() {
   const supa = useQuery({
     queryKey: ["measurement_records"],
     queryFn: async () => {
-      const { data, error } = await (supabase.from as any)("measurement_records")
-        .select("*").order("date", { ascending: true });
-      if (error) throw error;
-      return data as any[];
+      return readRecordList<any>((supabase.from as any)("measurement_records")
+        .select("*").order("date", { ascending: true }));
     },
     enabled: !isDemo,
   });
@@ -217,6 +215,7 @@ function WeightTracker({ targetWeight }: { targetWeight: number | null }) {
   const qc = useQueryClient();
   const { toast } = useToast();
   const [dialogOpen, setDialogOpen] = useState(false);
+  const target = useSearchTarget();
   const [timeRange, setTimeRange] = useState<TimeRange>("month");
   const [showTarget, setShowTarget] = useState(true);
   const [scrubbedWeight, setScrubbedWeight] = useState<number | null>(null);
@@ -348,8 +347,8 @@ function WeightTracker({ targetWeight }: { targetWeight: number | null }) {
 
         {records.length > 0 && (
           <div className="space-y-1 max-h-40 overflow-y-auto">
-            {[...records].reverse().slice(0, 20).map((r: any) => (
-              <div key={r.id} className="flex items-center justify-between text-sm py-1">
+            {[...records].reverse().filter((r, i) => i < 20 || r.id === target.get("focus")).map((r: any) => (
+              <div key={r.id} data-search-id={r.id} className="flex items-center justify-between text-sm py-1">
                 <span className="text-muted-foreground">{format(new Date(r.date), "MM/dd EEE", { locale: lang === "zh" ? zhCN : undefined })}</span>
                 <div className="flex items-center gap-2">
                   <span className="font-medium">{r.weight} kg</span>
@@ -393,6 +392,7 @@ function MeasurementTracker() {
   const qc = useQueryClient();
   const { toast } = useToast();
   const [dialogOpen, setDialogOpen] = useState(false);
+  const target = useSearchTarget();
   const [timeRange, setTimeRange] = useState<TimeRange>("month");
   const [form, setForm] = useState<Record<string, string>>({ date: format(new Date(), "yyyy-MM-dd") });
 
@@ -508,8 +508,8 @@ function MeasurementTracker() {
 
         {records.length > 0 && (
           <div className="space-y-1 max-h-40 overflow-y-auto">
-            {[...records].reverse().slice(0, 20).map((r: any) => (
-              <div key={r.id} className="flex items-center justify-between text-sm py-1">
+            {[...records].reverse().filter((r, i) => i < 20 || r.id === target.get("focus")).map((r: any) => (
+              <div key={r.id} data-search-id={r.id} className="flex items-center justify-between text-sm py-1">
                 <span className="text-muted-foreground">{format(new Date(r.date), "MM/dd EEE", { locale: lang === "zh" ? zhCN : undefined })}</span>
                 <div className="flex items-center gap-2">
                   <span className="text-xs">
@@ -538,7 +538,9 @@ function MeasurementTracker() {
 // ========== Main Page ==========
 export default function WeightLossPage() {
   const { t, lang } = useLang();
-  const { data: settings, isLoading } = useSettings();
+  const { data: settings, isLoading, error, refetch } = useSettings();
+  const readingSettings = Boolean(!settings && isLoading && !error);
+  const showSettingsSkeleton = useDelayedBusy(readingSettings);
   const updateSettings = useUpdateSettings();
   const { toast } = useToast();
   const [editStart, setEditStart] = useState<string>("");
@@ -553,11 +555,9 @@ export default function WeightLossPage() {
     }
   }, [settings]);
 
-  if (isLoading || !settings) return <AppLayout title={t("减肥专项", "Weight Loss")}><RouteSkeletonBody pathname="/weight-loss" /></AppLayout>;
-
-  const startHour = (settings as any).fasting_start_hour ?? 12;
-  const startMinute = (settings as any).fasting_start_minute ?? 0;
-  const targetWeight = (settings as any).target_weight ? Number((settings as any).target_weight) : null;
+  const startHour = settings?.fasting_start_hour ?? 12;
+  const startMinute = settings?.fasting_start_minute ?? 0;
+  const targetWeight = settings?.target_weight ? Number(settings.target_weight) : null;
 
   const handleSaveSettings = async () => {
     const h = parseInt(editStart);
@@ -572,12 +572,14 @@ export default function WeightLossPage() {
   return (
     <AppLayout title={t("减肥专项", "Weight Loss")}>
       <div className="space-y-4">
-        <FastingTimer startHour={startHour} startMinute={startMinute} />
+        {settings && !showSettingsSkeleton ? <FastingTimer startHour={startHour} startMinute={startMinute} /> :
+          <CollectionFeedback loading={!error && (readingSettings || showSettingsSkeleton)} error={!settings} errorTitle={t("暂时无法读取断食和体重目标设置", "Fasting and target weight settings could not be loaded")} retry={refetch}
+            skeleton={<div className={`min-h-32 rounded-md bg-muted ${showSettingsSkeleton ? "" : "invisible"}`} />}>{null}</CollectionFeedback>}
         <TodayCalorieSummary />
         <WeightTracker targetWeight={targetWeight} />
         <MeasurementTracker />
 
-        <Card>
+        {settings && <Card>
           <CardHeader><CardTitle className="text-base">{t("设置", "Settings")}</CardTitle></CardHeader>
           <CardContent className="space-y-3">
             <div className="flex items-center gap-2">
@@ -597,7 +599,7 @@ export default function WeightLossPage() {
               {t("进食时段", "Eating window")}：{startHour}:{String(startMinute).padStart(2, "0")} - {Math.floor(((startHour * 60 + startMinute) + 8 * 60) / 60) % 24}:{String(((startHour * 60 + startMinute) + 8 * 60) % 60).padStart(2, "0")} | {t("时区", "Timezone")}：{Intl.DateTimeFormat().resolvedOptions().timeZone}
             </Paragraph>
           </CardContent>
-        </Card>
+        </Card>}
       </div>
     </AppLayout>
   );

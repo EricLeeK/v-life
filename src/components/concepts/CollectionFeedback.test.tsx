@@ -5,7 +5,7 @@ afterEach(cleanup);
 it('keeps content skeletons until records resolve, then reveals the content', () => {
   const { rerender } = render(<CollectionFeedback loading><p>记录内容</p></CollectionFeedback>);
   expect(screen.getByRole('status')).toHaveAttribute('aria-busy', 'true');
-  expect(screen.getByRole('status').querySelector('[skullet-bar]')).not.toBeNull();
+  expect(screen.getByRole('status').querySelector('.animate-pulse')).not.toBeNull();
   expect(screen.queryByText('正在读取记录…')).not.toBeInTheDocument();
   expect(screen.queryByText('记录内容')).not.toBeInTheDocument();
   rerender(<CollectionFeedback><p>记录内容</p></CollectionFeedback>);

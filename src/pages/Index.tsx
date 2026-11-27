@@ -1,3 +1,4 @@
+import { DashboardQuerySlot, type DashboardSource } from "@/components/dashboard/DashboardQuerySlot";
 import { Heading, Paragraph } from "@/components/ui/typography";
 import { useRef, useState } from "react";
 import { AppLayout } from "@/components/AppLayout";
@@ -7,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { SectionDisclosure } from "@/components/ui/section-disclosure";
 import { WeekAgenda } from "@/components/dashboard/WeekAgenda";
 import { CalendarDays, Flame, Wallet, CheckSquare, Carrot, Package, Lightbulb, Target, TrendingDown, Timer, Kanban, Sparkles, Clock, BookOpen, CalendarPlus, ListPlus, ReceiptText, CalendarCheck } from "@/components/icons/ModuleIcons";
-import { ChevronRight, ArrowRight, CheckCircle2, CircleCheck } from "lucide-react";
+import { ChevronRight, ArrowRight, CheckCircle2, CircleCheck, Plus } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 import { useLang } from "@/contexts/LanguageContext";
 import {
@@ -203,7 +204,8 @@ export default function DashboardPage() {
   const [insightsExpanded, setInsightsExpanded] = useState(false);
   const todayStr = useLocalDate();
   const now = new Date();
-  const { data: settings } = useSettings();
+  const settingsQuery = useSettings();
+  const { data: settings } = settingsQuery;
   const hiddenFeatures = settings?.hidden_features || [];
   const isVisible = (id: string) => !hiddenFeatures.includes(id);
   // Secondary metrics can move into the first four slots when a primary module is hidden.
@@ -211,12 +213,17 @@ export default function DashboardPage() {
   const needsDetails = modulesExpanded || insightsExpanded;
   const weekStart = startOfWeek(parseISO(todayStr), { weekStartsOn: 1 });
   const weekEnd = addDays(weekStart, 7);
-  const { data: todayEvents = [] } = useTodaySchedule();
-  const { data: todayCalories = 0 } = useTodayCalorieSummary();
-  const { data: monthFinanceRecords = [] } = useFinanceByMonth(now.getFullYear(), now.getMonth() + 1);
-  const { data: allTodos = [] }: { data?: Tables<"todos">[] } = todoHooks.useList();
-  const { data: todayTasks = [] }: { data?: DashboardDailyTask[] } = useTodayTasks();
-  const todayProjects = useTodayProjectTasks(getLocalDateString(now, settings?.day_start_hour || 0), isVisible("todos"));
+  const scheduleQuery = useTodaySchedule();
+  const { data: todayEvents = [] } = scheduleQuery;
+  const caloriesQuery = useTodayCalorieSummary();
+  const { data: todayCalories = 0 } = caloriesQuery;
+  const financeQuery = useFinanceByMonth(now.getFullYear(), now.getMonth() + 1);
+  const { data: monthFinanceRecords = [] } = financeQuery;
+  const todosQuery = todoHooks.useList();
+  const { data: allTodos = [] }: { data?: Tables<"todos">[] } = todosQuery;
+  const dailyQuery = useTodayTasks();
+  const { data: todayTasks = [] }: { data?: DashboardDailyTask[] } = dailyQuery;
+  const todayProjects = useTodayProjectTasks(getLocalDateString(now, settings?.day_start_hour || 0), isVisible("todos") && !settingsQuery.isLoading);
   const projectTasks = todayProjects.data ?? [];
   const pendingTodos = allTodos.filter((todo: any) => !todo.is_completed && !todo.is_archived);
   const todayTodoIds = new Set<string>(todayTasks.map((task: { todo_id: string }) => task.todo_id));
@@ -238,23 +245,36 @@ export default function DashboardPage() {
   )
     .sort((a, b) => importanceRank(a.importance) - importanceRank(b.importance))
     .slice(0, 5);
-  const { data: expiringPantry = [] } = useExpiringPantry();
+  const pantryQuery = useExpiringPantry();
+  const { data: expiringPantry = [] } = pantryQuery;
   const subscriptionQuery = useSubscriptions(isVisible("belongings"));
   const subscriptionSummary = summarizeSubscriptions(subscriptionQuery.data ?? [], todayStr);
-  const { data: overdueDurables = [] } = useOverdueDurables(modulesExpanded && isVisible("belongings"));
-  const { data: recentThoughts = [] } = useRecentThoughts(modulesExpanded && isVisible("thoughts"));
+  const durablesQuery = useOverdueDurables(modulesExpanded && isVisible("belongings"));
+  const { data: overdueDurables = [] } = durablesQuery;
+  const thoughtsQuery = useRecentThoughts(modulesExpanded && isVisible("thoughts"));
+  const { data: recentThoughts = [] } = thoughtsQuery;
   const weekGoalsQuery = useCurrentWeekGoals((needsDetails || needsFallbackMetrics) && isVisible("goals"));
   const { data: weekGoals = [] } = weekGoalsQuery;
   const weightTrendQuery = useRecentWeightTrend((needsDetails || needsFallbackMetrics) && isVisible("weight-loss"));
   const { data: weightTrend = [] } = weightTrendQuery;
-  const { data: allProjects = [] } = useProjects((modulesExpanded || needsFallbackMetrics) && isVisible("projects"));
+  const projectsQuery = useProjects((modulesExpanded || needsFallbackMetrics) && isVisible("projects"));
+  const { data: allProjects = [] } = projectsQuery;
   const calorieHistory = useCaloriesByRange(format(weekStart, "yyyy-MM-dd"), todayStr, insightsExpanded && isVisible("calories"));
   const { data: weekCalorieRecords = [] } = calorieHistory;
   const scheduleHistory = useScheduleByRange(weekStart, weekEnd, isVisible("schedule") || isVisible("learning-notes"));
   const { data: weekScheduleEvents = [] } = scheduleHistory;
-  const insightQueries = [weekGoalsQuery, weightTrendQuery, calorieHistory, scheduleHistory];
-  const insightsLoading = insightQueries.some(query => query.isLoading);
-  const insightsFailed = insightQueries.some(query => query.error);
+  const metricSources: Record<string, DashboardSource[]> = {
+    todos: [todosQuery], finance: [financeQuery, settingsQuery], calories: [caloriesQuery, settingsQuery],
+    goals: [weekGoalsQuery], projects: [projectsQuery], "weight-loss": [weightTrendQuery],
+  };
+  const moduleSources: Record<string, DashboardSource[]> = {
+    ...metricSources, schedule: [scheduleQuery], thoughts: [thoughtsQuery], pantry: [pantryQuery], belongings: [subscriptionQuery, durablesQuery],
+  };
+  const insightSources: Record<string, DashboardSource[]> = {
+    weight: [weightTrendQuery], finance: [financeQuery, settingsQuery], fasting: [settingsQuery],
+    pantry: [pantryQuery], budget: [settingsQuery, financeQuery], calories: [calorieHistory, settingsQuery],
+    goals: [weekGoalsQuery], study: [scheduleHistory],
+  };
   const activeProjects = allProjects.filter((p: any) => p.status === "active" || p.status === "planning");
   const avgProgress = activeProjects.length > 0
     ? Math.round(activeProjects.reduce((s: number, p: any) => s + p.progress, 0) / activeProjects.length)
@@ -742,7 +762,7 @@ export default function DashboardPage() {
         <Paragraph className="type-metric-compact font-mono-data">{studyHours.toFixed(1)}<span className="text-xs text-muted-foreground font-normal">h</span></Paragraph>
       </button>
     ),
-  ].filter(Boolean) as React.ReactNode[];
+  ].filter(Boolean) as React.ReactElement[];
 
   return (
     <AppLayout title={t("首页概览", "Dashboard")} header={false}>
@@ -770,8 +790,19 @@ export default function DashboardPage() {
               aria-label={t("打开 AI 助手", "Open AI Assistant")}
               className="capture-button min-h-11 justify-start px-3"
               onClick={(event) => {
+                const rect = event.currentTarget.getBoundingClientRect();
                 recordOriginElement(event.currentTarget, event.detail === 0 ? "keyboard" : "pointer");
-                window.dispatchEvent(new CustomEvent("open-ai-chat"));
+                window.dispatchEvent(
+                  new CustomEvent("open-ai-chat", {
+                    detail: {
+                      origin: {
+                        kind: "point",
+                        x: rect.left + rect.width * 0.5,
+                        y: rect.top + rect.height * 0.5,
+                      },
+                    },
+                  }),
+                );
               }}
             >
               <span className="capture-icon flex h-6 w-6 items-center justify-center rounded-[5px] bg-muted text-muted-foreground"><Sparkles className="h-4 w-4" /></span>
@@ -786,7 +817,7 @@ export default function DashboardPage() {
           {metricCards.length > 0 && (
             <div role="region" aria-label={t("今日关键数据", "Today's key metrics")} className="dashboard-metrics card-premium overflow-hidden"
               style={{ "--metric-columns": metricCards.length } as React.CSSProperties}>
-              {metricCards.map(({ key, ...metric }) => <MetricCard key={key} {...metric} />)}
+              {metricCards.map(({ key, ...metric }) => <DashboardQuerySlot key={key} label={metric.label} sources={metricSources[key] ?? []} className="min-h-20 p-3"><MetricCard {...metric} /></DashboardQuerySlot>)}
             </div>
           )}
         </div>
@@ -803,10 +834,11 @@ export default function DashboardPage() {
                   <Link to="/today" aria-label={t("查看全部今日待办", "View all of today's to-dos")} className="min-h-11 inline-flex items-center gap-1 px-2 text-caption text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none rounded-md">{t("查看全部", "View all")}<ArrowRight className="h-3 w-3" /></Link>
                 </div>
                 <div className="pipeline-list p-1.5">
+                  <DashboardQuerySlot hideLabel hasPartialContent={previewTodayTasks.length > 0} sources={[settingsQuery, dailyQuery, todayProjects]} label={t("今日待办", "Tasks")} className="flex min-h-[112px] items-center justify-center px-4 py-3">
                   {previewTodayTasks.length === 0 ? (
                     <div className="px-4 py-5 text-center">
-                      <Paragraph className="text-sm text-muted-foreground">{todayProjects.error ? t("项目任务暂时无法读取", "Project tasks unavailable") : todayProjects.isLoading ? t("正在读取今日任务", "Loading today’s tasks") : todayTasks.length + projectTasks.length > 0 ? t("今天的待办都完成了", "Today's to-dos are done") : t("今天还没有待办", "Nothing on today yet")}</Paragraph>
-                      <Link to="/today" className="min-h-11 mt-2 inline-flex items-center text-sm font-medium text-foreground underline underline-offset-4">{t("去添加今日待办", "Add to today")}</Link>
+                      <Paragraph className="text-sm text-muted-foreground">{todayProjects.error ? t("项目任务暂时无法读取", "Project tasks unavailable") : todayProjects.isLoading ? t("正在读取今日任务", "Loading today’s tasks") : todayTasks.length + projectTasks.length > 0 ? t("今天的待办都完成了", "Today's to-dos are done") : t("今天想推进点什么？", "What do you want to move forward today?")}</Paragraph>
+                      <Link to="/today" className="mt-3 inline-flex min-h-9 items-center gap-1.5 rounded-full border border-border bg-secondary/50 px-3.5 text-sm font-medium text-foreground transition-colors hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"><Plus className="h-3.5 w-3.5" />{t("记一条待办", "Add a to-do")}</Link>
                     </div>
                   ) : previewTodayTasks.map((task) => {
                     const mark = importanceMark(task.todos?.importance);
@@ -814,6 +846,7 @@ export default function DashboardPage() {
                       <PipelineRow key={task.id} icon={<CalendarCheck className="h-4 w-4" />} iconColor="bg-cat-green-bg" title={task.todos.title} subtitle={task.todos.category || undefined} pill={mark.pill === "urgent" ? t("紧急", "Urgent") : mark.pill === "important" ? t("重要", "Important") : undefined} pillColor={mark.pillColor} to="/today" />
                     );
                   })}
+                  </DashboardQuerySlot>
                 </div>
               </div>
               <div className="card-premium overflow-hidden" role="region" aria-label={t("其他待办", "Other to-dos")}>
@@ -822,6 +855,7 @@ export default function DashboardPage() {
                   <Link to="/todos" aria-label={t("查看全部待办", "View all to-dos")} className="min-h-11 inline-flex items-center gap-1 px-2 text-caption text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none rounded-md">{t("查看全部", "View all")}<ArrowRight className="h-3 w-3" /></Link>
                 </div>
                 <div className="pipeline-list p-1.5">
+                  <DashboardQuerySlot hideLabel sources={[dailyQuery, todosQuery]} label={t("其他待办", "Tasks")} className="flex min-h-[112px] items-center justify-center px-4 py-3">
                   {otherTodos.length === 0 ? (
                     <div className="px-4 py-5 text-center">
                       <Paragraph className="text-sm text-muted-foreground">{t("没有还没加入今天的待办", "Every open to-do is already on today")}</Paragraph>
@@ -833,6 +867,7 @@ export default function DashboardPage() {
                       <PipelineRow key={todo.id} icon={<CheckSquare className="h-4 w-4" />} iconColor="bg-cat-green-bg" title={todo.title} subtitle={todo.category || undefined} pill={mark.pill === "urgent" ? t("紧急", "Urgent") : mark.pill === "important" ? t("重要", "Important") : undefined} pillColor={mark.pillColor} to="/todos" />
                     );
                   })}
+                  </DashboardQuerySlot>
                 </div>
               </div>
             </div>
@@ -865,23 +900,20 @@ export default function DashboardPage() {
         {lifeModuleCards.length > 0 && (
           <SectionDisclosure title={t("全部模块", "All modules")} open={modulesExpanded} onOpenChange={setModulesExpanded} expandLabel={t("展开", "Expand")} collapseLabel={t("收起", "Collapse")} count={lifeModuleCards.length} actionLabel={modulesExpanded ? t("收起全部模块", "Collapse all modules") : t("展开全部模块", "Expand all modules")}>
               <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3">
-                {lifeModuleCards.map((card) => <FeatureCard key={card.id} {...card} />)}
+                {lifeModuleCards.map((card) => {
+                  const sources = moduleSources[card.id] ?? [];
+                  const unknown = sources.some(source => source.data === undefined && (source.isLoading || source.error));
+                  return <FeatureCard key={card.id} {...card} description={unknown ? "—" : card.description} status={unknown ? undefined : card.status} />;
+                })}
               </div>
           </SectionDisclosure>
         )}
 
         {insightCards.length > 0 && (
           <SectionDisclosure title={t("状态洞察", "Status insights")} open={insightsExpanded} onOpenChange={setInsightsExpanded} expandLabel={t("展开状态洞察", "Expand insights")} collapseLabel={t("收起洞察", "Collapse insights")}>
-            {insightsLoading ? (
-              <Paragraph role="status" className="text-sm text-muted-foreground">{t("正在加载本周洞察…", "Loading this week's insights…")}</Paragraph>
-            ) : insightsFailed ? (
-              <div role="alert" className="flex items-center gap-3 text-sm">
-                <Paragraph>{t("洞察数据未能加载，请重试。", "Couldn't load insights. Please retry.")}</Paragraph>
-                <button type="button" className="min-h-11 rounded-md border border-border px-3 focus-visible:ring-2 focus-visible:ring-ring" onClick={() => insightQueries.filter(query => query.error).forEach(query => { void query.refetch(); })}>
-                  {t("重试", "Retry")}
-                </button>
-              </div>
-            ) : <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3">{insightCards}</div>}
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3">{insightCards.map(card =>
+              <DashboardQuerySlot key={card.key} label={card.props["aria-label"]} sources={insightSources[String(card.key)] ?? []} className="card-premium min-h-32 p-4">{card}</DashboardQuerySlot>
+            )}</div>
           </SectionDisclosure>
         )}
       </div>

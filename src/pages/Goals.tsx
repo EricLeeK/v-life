@@ -1,8 +1,17 @@
+import { readRecordList } from "@/lib/readRecordList";
+import { useSearchTarget } from "@/components/SearchFocus";
+import { RecordDeleteButton } from "@/components/RecordDeleteButton";
+import { deleteRecordById, removeConfirmedRow } from "@/lib/confirmedDelete";
 import { Heading, Paragraph } from "@/components/ui/typography";
 import { moduleFigure } from "@/components/concepts/catalog";
 import { EmptyState } from "@/components/ui/empty-state";
 import { CollectionFeedback } from "@/components/concepts/CollectionFeedback";
+import { ReadFailure } from "@/components/ui/read-failure";
+import { Skeleton } from "@/components/ui/skeleton";
+import { useDelayedBusy } from "@/hooks/useDelayedBusy";
+import { useReadFeedback } from "@/hooks/useReadFeedback";
 import { useState, useMemo } from "react";
+import { AnimatePresence } from "motion/react";
 import { AppLayout } from "@/components/AppLayout";
 import { useDemoMode } from "@/contexts/DemoModeContext";
 import { Button } from "@/components/ui/button";
@@ -25,9 +34,7 @@ function useGoals(type?: string) {
     queryFn: async () => {
       let query = (supabase.from as any)("goals").select("*").order("period_start", { ascending: false });
       if (type) query = query.eq("type", type);
-      const { data, error } = await query;
-      if (error) throw error;
-      return data as any[];
+      return readRecordList<any>(query);
     },
     enabled: !isDemo,
   });
@@ -80,12 +87,27 @@ function generatePeriodOptions(type: GoalType, lang: string): { value: string; l
 
 function GoalColumn({ type, label }: { type: GoalType; label: string }) {
   const icon = type === "year" ? <Target className="h-4 w-4 text-muted-foreground" /> : <CalendarDays className="h-4 w-4 text-muted-foreground" />;
-  const { data: allGoals = [] } = useGoals(type);
+  const query = useGoals(type);
+  const { data: allGoals = [] } = query;
+  const feedback = useReadFeedback(query, `goals:${type}`);
+  const loading = query.data === undefined && (query.isLoading || query.isPaused) && !feedback.failed;
+  const showWait = useDelayedBusy(loading, 300, 0);
   const qc = useQueryClient();
   const { toast } = useToast();
   const { t, lang } = useLang();
+  const failureTitle = {
+    week: t("周目标暂时无法读取", "Couldn't load weekly goals"),
+    month: t("月目标暂时无法读取", "Couldn't load monthly goals"),
+    year: t("年目标暂时无法读取", "Couldn't load yearly goals"),
+  }[type];
+  const loadingLabel = {
+    week: t("正在读取周目标", "Loading weekly goals"),
+    month: t("正在读取月目标", "Loading monthly goals"),
+    year: t("正在读取年目标", "Loading yearly goals"),
+  }[type];
   const { isDemo, addRecord, updateRecord, deleteRecord: demoDeleteRecord } = useDemoMode();
-  const [showAll, setShowAll] = useState(false);
+  const target = useSearchTarget();
+  const [showAll, setShowAll] = useState(target.get("periodType") === type);
   const [newTitle, setNewTitle] = useState("");
 
   const now = new Date();
@@ -124,6 +146,7 @@ function GoalColumn({ type, label }: { type: GoalType; label: string }) {
   });
 
   const toggleMutation = useMutation({
+    networkMode: "always",
     mutationFn: async ({ id, is_completed }: { id: string; is_completed: boolean }) => {
       if (isDemo) {
         updateRecord("goals", id, { is_completed });
@@ -134,45 +157,39 @@ function GoalColumn({ type, label }: { type: GoalType; label: string }) {
     },
     onMutate: async ({ id, is_completed }) => {
       await qc.cancelQueries({ queryKey: ["goals"] });
-      const queries = qc.getQueriesData<any[]>({ queryKey: ["goals"] });
-      const snapshots = queries.map(([key, data]) => [key, data] as const);
-      queries.forEach(([key, data]) => {
-        if (Array.isArray(data)) {
-          qc.setQueryData(key, data.map((g: any) => g.id === id ? { ...g, is_completed } : g));
-        }
-      });
-      return { snapshots };
+      const undo: Array<() => void> = [];
+      type Goal = { id: string; is_completed: boolean };
+      type Groups = Record<string, Goal[]>;
+      for (const [key, data] of qc.getQueriesData<Goal[] | Groups>({ queryKey: ["goals"] })) {
+        if (!data) continue;
+        const lists = Array.isArray(data) ? [data] : Object.values(data);
+        const old = lists.flat().find(goal => goal.id === id);
+        if (!old) continue;
+        const apply = (current: Goal[] | Groups | undefined, value: boolean, expected: boolean) => {
+          const update = (rows: Goal[]) => rows.map(goal => goal.id === id && goal.is_completed === expected ? {...goal,is_completed:value} : goal);
+          if (!current) return undefined;
+          if (Array.isArray(current)) return update(current);
+          return Object.fromEntries(Object.entries(current).map(([period, rows]) => [period,update(rows)]));
+        };
+        qc.setQueryData(key, apply(data,is_completed,old.is_completed));
+        undo.push(() => qc.setQueryData<Goal[] | Groups>(key,current => apply(current,old.is_completed,is_completed)));
+      }
+      return undo;
     },
-    onError: (_err, _vars, context) => {
-      context?.snapshots?.forEach(([key, data]: any) => qc.setQueryData(key, data));
-    },
+    onError: (_error, _variables, undo) => undo?.forEach(restore => restore()),
     onSettled: () => qc.invalidateQueries({ queryKey: ["goals"] }),
   });
 
   const deleteMutation = useMutation({
+    networkMode: "always",
     mutationFn: async (id: string) => {
       if (isDemo) {
         demoDeleteRecord("goals", id);
         return;
       }
-      const { error } = await (supabase.from as any)("goals").delete().eq("id", id);
-      if (error) throw error;
+      await deleteRecordById("goals", id);
     },
-    onMutate: async (id) => {
-      await qc.cancelQueries({ queryKey: ["goals"] });
-      const queries = qc.getQueriesData<any[]>({ queryKey: ["goals"] });
-      const snapshots = queries.map(([key, data]) => [key, data] as const);
-      queries.forEach(([key, data]) => {
-        if (Array.isArray(data)) {
-          qc.setQueryData(key, data.filter((g: any) => g.id !== id));
-        }
-      });
-      return { snapshots };
-    },
-    onError: (_err, _vars, context) => {
-      context?.snapshots?.forEach(([key, data]: any) => qc.setQueryData(key, data));
-    },
-    onSettled: () => qc.invalidateQueries({ queryKey: ["goals"] }),
+    onSuccess: (_, id) => removeConfirmedRow(qc, ["goals"], id),
   });
 
   const formatPeriod = (dateStr: string) => {
@@ -188,7 +205,7 @@ function GoalColumn({ type, label }: { type: GoalType; label: string }) {
   const isCurrent = (dateStr: string) => dateStr === currentPeriodStart;
 
   const renderGoalItem = (goal: any, i: number = 0) => (
-    <div key={goal.id} style={{ ['--i' as any]: i }} className="enter-up flex items-center gap-2 group py-1">
+    <div key={goal.id} data-search-id={goal.id} style={{ ['--i' as any]: i }} className="enter-up flex items-center gap-2 group py-1">
       <Checkbox
         checked={goal.is_completed}
         onCheckedChange={(v) => toggleMutation.mutate({ id: goal.id, is_completed: !!v })}
@@ -197,11 +214,11 @@ function GoalColumn({ type, label }: { type: GoalType; label: string }) {
       <span className={`flex-1 text-sm ${goal.is_completed ? "line-through text-muted-foreground" : ""}`}>
         {goal.title}
       </span>
-      <Button variant="ghost" size="icon" className="h-5 w-5 opacity-0 group-hover:opacity-100 text-destructive"
-        onClick={() => deleteMutation.mutate(goal.id)}
-        aria-label={t(`删除“${goal.title}”`, `Delete “${goal.title}”`)}>
+      {toggleMutation.isError && toggleMutation.variables?.id === goal.id && <span role="alert" className="text-xs text-destructive">{t("未能保存目标", "Could not save goal")} <button onClick={() => toggleMutation.mutate({id:goal.id, is_completed:toggleMutation.variables!.is_completed})}>{t("重试", "Retry")}</button></span>}
+      <RecordDeleteButton className="h-5 w-5 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 text-destructive"
+        label={t(`删除“${goal.title}”`, `Delete “${goal.title}”`)} onDelete={() => deleteMutation.mutateAsync(goal.id)}>
         <Trash2 className="h-3 w-3" />
-      </Button>
+      </RecordDeleteButton>
     </div>
   );
 
@@ -217,10 +234,18 @@ function GoalColumn({ type, label }: { type: GoalType; label: string }) {
         </div>
         {!showAll && <Paragraph className="mt-0.5 text-xs text-muted-foreground font-mono-data">{formatPeriod(currentPeriodStart)}</Paragraph>}
       </div>
-      <div className="flex-1 space-y-2">
-        {!showAll ? (
+      <div className="relative flex-1 space-y-2">
+        {loading && (
+          <div className="flex min-h-9 items-center" role="status" aria-label={loadingLabel} aria-busy="true">
+            {showWait && <><Skeleton aria-hidden="true" className="mr-2 size-4" /><Skeleton aria-hidden="true" className="h-3 w-32" /></>}
+          </div>
+        )}
+        <AnimatePresence mode="popLayout">
+          {feedback.failed && <ReadFailure key="read-failure" size="row" title={failureTitle} {...feedback} />}
+        </AnimatePresence>
+        {!loading && (!showAll ? (
           <>
-            {currentGoals.length === 0 && <Paragraph className="text-xs text-muted-foreground">{t("暂无目标", "No goals")}</Paragraph>}
+            {!feedback.failed && currentGoals.length === 0 && <Paragraph className="flex min-h-9 items-center text-xs text-muted-foreground">{t("暂无目标", "No goals")}</Paragraph>}
             {currentGoals.map(renderGoalItem)}
           </>
         ) : (
@@ -233,9 +258,9 @@ function GoalColumn({ type, label }: { type: GoalType; label: string }) {
                 {goals.map(renderGoalItem)}
               </div>
             ))}
-            {groupedGoals?.length === 0 && <Paragraph className="text-xs text-muted-foreground">{t("暂无历史目标", "No history")}</Paragraph>}
+            {!feedback.failed && groupedGoals?.length === 0 && <Paragraph className="flex min-h-9 items-center text-xs text-muted-foreground">{t("暂无历史目标", "No history")}</Paragraph>}
           </div>
-        )}
+        ))}
 
         {/* Add with period selector */}
         <div className="pt-2 space-y-1">
@@ -273,7 +298,22 @@ export default function GoalsPage() {
   return (
     <AppLayout concept={allGoals.length > 0 ? moduleFigure.goals : undefined} title={t("目标", "Goals")} description={t("周、月、年，三把尺子量同一件事：你想成为什么样的人。", "Week, month, year: three rulers for the same question.")}>
       <div className="space-y-8">
-        {allGoals.length > 0 ? <GoalStats goals={allGoals as any[]} /> : <CollectionFeedback loading={isLoading} error={error} retry={refetch}>
+        {allGoals.length > 0 ? <GoalStats goals={allGoals as any[]} /> : <CollectionFeedback
+          loading={isLoading}
+          error={error}
+          retry={refetch}
+          skeleton={
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 animate-pulse" aria-hidden="true">
+              {Array.from({ length: 3 }, (_, idx) => (
+                <div key={idx} className="rounded-xl border border-border/50 bg-card p-4 space-y-2.5">
+                  <div className="h-3 w-16 rounded bg-muted" />
+                  <div className="h-6 w-20 rounded bg-muted" />
+                  <div className="h-1.5 w-full rounded-full bg-muted/70" />
+                </div>
+              ))}
+            </div>
+          }
+        >
           <EmptyState figure={moduleFigure.goals} title={t("先定一个，够得着的目标", "Begin with a goal within reach")}
             hint={t("这一周想完成什么？从下面的周目标写起。", "What would you like to finish this week? Start with a weekly goal below.")}
             action={<Button onClick={() => document.querySelector<HTMLInputElement>('[data-goal-input="week"]')?.focus()}>{t("写下周目标", "Set a weekly goal")}</Button>} />

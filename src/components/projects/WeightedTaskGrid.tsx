@@ -1,7 +1,9 @@
+import { useDelayedBusy } from "@/hooks/useDelayedBusy";
 import { Heading, Paragraph } from "@/components/ui/typography";
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import { motion, useReducedMotion } from 'motion/react';
+import { motionTokens } from '@/lib/motion-tokens';
 import { Circle, CircleDot, Clock3, CheckCircle2, Plus } from 'lucide-react';
 import { useLang } from '@/contexts/LanguageContext';
 import { byBoardOrder, moveProjectItem, type BoardItem, projectColumns } from './board-model';
@@ -13,6 +15,8 @@ interface Props<T extends BoardItem> {
   renderItem: (item:T) => ReactNode;
   onMove: (id:string,status:string,index:number) => void;
   onAdd: (status:string) => void;
+  loading?: boolean;
+  unavailable?: boolean;
   labelItem: (item:T) => string;
 }
 interface Carry<T> {
@@ -20,7 +24,8 @@ interface Carry<T> {
   body:DragBody; overlay:HTMLElement; height:number; snapshot:T[];
   phase:'drag'|'settle'; cancelled:boolean; time:number; released:number;
 }
-export function WeightedTaskGrid<T extends BoardItem>({ items,columns,disabled,renderItem,onMove,onAdd,labelItem }:Props<T>) {
+export function WeightedTaskGrid<T extends BoardItem>({ items,columns,disabled,renderItem,onMove,onAdd,labelItem,loading=false,unavailable=false }:Props<T>) {
+  const showWait=useDelayedBusy(loading, 300, 0);
   const {t}=useLang(); const reduced=useReducedMotion();
   const root=useRef<HTMLDivElement>(null); const live=useRef<HTMLParagraphElement>(null);
   const [preview,setPreview]=useState<T[]|null>(null);
@@ -194,24 +199,40 @@ export function WeightedTaskGrid<T extends BoardItem>({ items,columns,disabled,r
   }
   return <div ref={root} className="project-grid-scroll" onClickCapture={event=>{if(suppressClick.current){event.stopPropagation();event.preventDefault();suppressClick.current=false;}}}>
     <div className="project-grid" style={{gridTemplateColumns:`repeat(${columns.length}, minmax(220px, 1fr))`}}>
-      {columns.map(column=>{
+      {columns.map((column, columnIndex)=>{
         const inColumn=rows.filter(item=>item.status===column.id).sort(byBoardOrder);
         const StatusIcon=column.id==='done'?CheckCircle2:column.id==='in_progress'?CircleDot:column.id==='waiting'||column.id==='this_week'?Clock3:Circle;
+        const skeletonCount=columnIndex%2===0?2:1;
         return <section key={column.id} data-project-column={column.id} className={`project-column ${over===column.id?'is-over':''}`} aria-label={t(column.zh,column.en)}>
-          <header className="project-column-heading"><StatusIcon className="h-3.5 w-3.5"/><Heading as="h3">{t(column.zh,column.en)}</Heading><span>{inColumn.length}</span><button type="button" disabled={disabled} onClick={()=>onAdd(column.id)} aria-label={t(`在${column.zh}添加工作项`,`Add item to ${column.en}`)}><Plus className="h-4 w-4"/></button></header>
-          <div className="project-column-list" role="list">
-            {inColumn.map(item=>carry.current?.id===item.id?<div key={item.id} data-project-placeholder className="project-drop-placeholder" style={{height:carry.current.height}}/>:
-              <motion.div layout="position" transition={reduced?{duration:0}:{type:'spring',stiffness:380,damping:30}} key={item.id} data-project-item={item.id} className={`project-draggable ${picked===item.id?'is-picked':''}`} tabIndex={disabled?-1:0} role="listitem" aria-label={labelItem(item)} aria-roledescription={t('可拖动工作项','draggable item')}
-                onKeyDown={event=>keyboardMove(event,item)}
-                onPointerDown={event=>{
-                  if(disabled||carry.current||keyboard.current||event.button!==0)return;
-                  suppressClick.current=false;
-                  const target=event.target as HTMLElement;
-                  const handle=target.closest('[data-project-drag-handle]');
-                  if(!handle&&(target.closest('button,input,textarea,select,a,[data-no-drag]')||event.pointerType==='touch'))return;
-                  pending.current={id:item.id,x:event.clientX,y:event.clientY,pointerId:event.pointerId};
-                }}>{renderItem(item)}</motion.div>)}
-            {inColumn.length===0&&<Paragraph className="project-column-empty">{t('拖到这里，或添加工作项','Drop an item here, or add one')}</Paragraph>}
+          <header className="project-column-heading"><StatusIcon className="h-3.5 w-3.5"/><Heading as="h3">{t(column.zh,column.en)}</Heading><span>{loading || unavailable ? "—" : inColumn.length}</span><button type="button" disabled={disabled} onClick={()=>onAdd(column.id)} aria-label={t(`在${column.zh}添加工作项`,`Add item to ${column.en}`)}><Plus className="h-4 w-4"/></button></header>
+          <div className="project-column-list" role="list" aria-busy={loading}>
+            {loading ? (
+              showWait && Array.from({ length: skeletonCount }, (_, idx) => (
+                <div key={idx} aria-hidden="true" className="project-work-card p-[15px] animate-pulse">
+                  <div className="h-3.5 w-4/5 rounded bg-muted" />
+                  <div className="mt-2 h-3 w-3/5 rounded bg-muted/70" />
+                  <div className="mt-5 flex items-center justify-between">
+                    <div className="h-3 w-12 rounded bg-muted/70" />
+                    <div className="h-5 w-5 rounded bg-muted/70" />
+                  </div>
+                </div>
+              ))
+            ) : (
+              <>
+                {inColumn.map(item=>carry.current?.id===item.id?<div key={item.id} data-project-placeholder className="project-drop-placeholder" style={{height:carry.current.height}}/>:
+                  <motion.div layout="position" transition={reduced?{duration:0}:motionTokens.transition.reflow} key={item.id} data-search-id={item.id} data-project-item={item.id} className={`project-draggable ${picked===item.id?'is-picked':''}`} tabIndex={disabled?-1:0} role="listitem" aria-label={labelItem(item)} aria-roledescription={t('可拖动工作项','draggable item')}
+                    onKeyDown={event=>keyboardMove(event,item)}
+                    onPointerDown={event=>{
+                      if(disabled||carry.current||keyboard.current||event.button!==0)return;
+                      suppressClick.current=false;
+                      const target=event.target as HTMLElement;
+                      const handle=target.closest('[data-project-drag-handle]');
+                      if(!handle&&(target.closest('button,input,textarea,select,a,[data-no-drag]')||event.pointerType==='touch'))return;
+                      pending.current={id:item.id,x:event.clientX,y:event.clientY,pointerId:event.pointerId};
+                    }}>{renderItem(item)}</motion.div>)}
+                {!unavailable&&inColumn.length===0&&<Paragraph className="project-column-empty">{t('拖到这里，或添加工作项','Drop an item here, or add one')}</Paragraph>}
+              </>
+            )}
           </div>
         </section>;
       })}

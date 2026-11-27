@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import LearningNotesPage from "./LearningNotes";
@@ -25,7 +25,7 @@ vi.mock("@/hooks/useData", () => ({
 function show() { render(<MemoryRouter><LearningNotesPage /></MemoryRouter>); }
 async function editSecond() {
   fireEvent.click(await screen.findByRole("button", { name: /A第二课 2026/ }));
-  fireEvent.mouseDown(screen.getByRole("tab", { name: "编辑" }), { button: 0, ctrlKey: false });
+  fireEvent.click(within(screen.getByRole("group", { name: "笔记视图" })).getByRole("button", { name: "编辑" }));
   fireEvent.change(screen.getByDisplayValue("# A第二课正文"), { target: { value: "# A第二课新草稿" } });
 }
 beforeEach(() => { api.save.mockReset().mockResolvedValue(undefined); });

@@ -1,3 +1,4 @@
+import { useSearchTarget } from "@/components/SearchFocus";
 import { useSearchParams } from 'react-router-dom';
 import { supabase } from '@/integrations/supabase/client';
 import { useDemoMode } from '@/contexts/DemoModeContext';
@@ -23,7 +24,6 @@ import {
   LearningNotePanel,
   type LearningNotePanelHandle,
   type LearningNoteCreateValues,
-  type LearningNoteDeleteValues,
   type LearningNoteSaveOptions,
   type LearningNoteSaveValues,
 } from "@/components/LearningNotePanel";
@@ -63,7 +63,8 @@ export default function LearningNotesPage() {
   const { toast } = useToast();
   const { t } = useLang();
 
-  const [selectedId, setSelectedId] = useState<string | undefined>();
+  const target = useSearchTarget();
+  const [selectedId, setSelectedId] = useState(target.get("course") ?? undefined);
   const [courseDir, setCourseDir] = useState<-1 | 0 | 1>(0);
   const [courseOrder, setCourseOrder] = useState<string[]>(loadCourseOrder);
   const [courseModalOpen, setCourseModalOpen] = useState(false);
@@ -80,7 +81,9 @@ export default function LearningNotesPage() {
     void supabase.from('learning_notes').select('course_id').eq('id',requestedNote).maybeSingle().then(({data})=>{if(data&&!cancelled)setSelectedId(data.course_id);});
     return()=>{cancelled=true;};
   },[requestedNote,isDemo,demoData.learning_notes]);
-  const selectedCourse = courses.find((course) => course.id === selectedId);
+  const fallbackCourse = courses[0];
+  const selectedCourse = courses.find((course) => course.id === selectedId) ?? fallbackCourse;
+  const effectiveSelectedId = selectedCourse?.id;
   const { data: notesData = [], isLoading: notesLoading, error: notesError, refetch: reloadNotes } = useLearningNotes(selectedCourse?.id);
   const notes = notesData as LearningNote[];
 
@@ -126,9 +129,11 @@ export default function LearningNotesPage() {
     const saved = await notePanelRef.current?.saveBeforeLeave();
     if (saved === false || request !== courseSwitchRequest.current) return;
     // A manually selected course supersedes a previously opened note deep link.
-    if (requestedNote) setParams(previous => {
+    if (requestedNote || target.has("focus")) setParams(previous => {
       const next = new URLSearchParams(previous);
       next.delete("note");
+      next.delete("focus");
+      next.set("course",id);
       return next;
     }, { replace: true });
     if (selectedId) {
@@ -187,64 +192,117 @@ export default function LearningNotesPage() {
     }
   };
 
-  const handleDeleteNote = async (values: LearningNoteDeleteValues) => {
-    try {
-      await deleteNote.mutateAsync(values);
-    } catch (e: unknown) {
-      toast({ title: t("删除失败", "Delete failed"), description: getErrorMessage(e), variant: "destructive" });
-    }
-  };
+  const notePanelSkeleton = (
+    <div aria-hidden="true" className="flex h-full min-h-0 flex-col bg-background animate-pulse">
+      <div className="flex items-center justify-between gap-4 border-b border-border px-6 py-4">
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="h-7 w-7 rounded-md bg-muted" />
+          <div className="h-5 w-36 rounded bg-muted" />
+        </div>
+        <div className="flex items-center gap-2">
+          <div className="h-8 w-20 rounded-md bg-muted" />
+          <div className="h-8 w-24 rounded-md bg-muted" />
+        </div>
+      </div>
+      <div className="flex flex-1 min-h-0 flex-col md:flex-row">
+        <div className="hidden md:block md:w-60 shrink-0 border-r border-border p-3 space-y-2.5">
+          {Array.from({ length: 5 }, (_, idx) => (
+            <div key={idx} className="rounded-lg border border-border/50 bg-card p-3 space-y-2">
+              <div className="h-3.5 rounded bg-muted" style={{ width: `${75 - (idx % 3) * 15}%` }} />
+              <div className="h-2.5 w-20 rounded bg-muted/70" />
+            </div>
+          ))}
+        </div>
+        <div className="flex-1 min-w-0 p-6 space-y-4">
+          <div className="h-7 w-56 rounded bg-muted" />
+          <div className="flex items-center gap-2">
+            <div className="h-5 w-16 rounded-full bg-muted/70" />
+            <div className="h-5 w-20 rounded-full bg-muted/70" />
+          </div>
+          <div className="pt-2 space-y-3">
+            <div className="h-3.5 w-full rounded bg-muted/80" />
+            <div className="h-3.5 w-11/12 rounded bg-muted/80" />
+            <div className="h-3.5 w-4/5 rounded bg-muted/70" />
+            <div className="h-3.5 w-9/12 rounded bg-muted/70" />
+          </div>
+        </div>
+      </div>
+    </div>
+  );
 
   return (
     <AppLayout title={t("学习笔记", "Learning Notes")} fullBleed>
       <div className="flex h-full flex-col md:flex-row gap-0">
-        {courses.length > 0 && <div className="h-64 md:h-auto md:w-72 shrink-0 border-b md:border-b-0 md:border-r border-border">
-          <LearningCourseSidebar
-            courses={orderedCourses}
-            selectedId={selectedId}
-            noteCounts={selectedCourse ? { [selectedCourse.id]: notes.length } : {}}
-            onSelect={id => { void handleSelectCourse(id); }}
-            onReorder={handleReorderCourses}
-            onAdd={() => {
-              setEditingCourse(null);
-              setCourseModalOpen(true);
-            }}
-            onEdit={(course) => {
-              setEditingCourse(course);
-              setCourseModalOpen(true);
-            }}
-            onDelete={setCourseToDelete}
-          />
-        </div>}
-        <div className="flex-1 min-w-0 min-h-0">
-          {selectedCourse ? (
-            <CollectionFeedback loading={notesLoading && notes.length === 0} error={notes.length === 0 ? notesError : null} retry={reloadNotes}>
-            <div
-              key={selectedCourse.id}
-              onAnimationEnd={() => setCourseDir(0)}
-              className={courseDir > 0 ? "continuity-slide-up h-full" : courseDir < 0 ? "continuity-slide-down h-full" : "h-full"}
-            >
-            <LearningNotePanel
-              ref={notePanelRef}
-              initialNoteId={requestedNote||undefined}
-              course={selectedCourse}
-              notes={notes}
-              onCreateNote={handleCreateNote}
-              onSaveNote={handleSaveNote}
-              onDeleteNote={handleDeleteNote}
-            />
+        {isLoading ? (
+          <div role="status" aria-busy="true" aria-label={t("正在加载学习笔记", "Loading learning notes")} className="flex h-full min-h-0 w-full flex-1 flex-col md:flex-row">
+            <div aria-hidden="true" className="h-64 md:h-auto md:w-72 shrink-0 border-b md:border-b-0 md:border-r border-border p-3 space-y-3 animate-pulse">
+              <div className="flex items-center justify-between px-1 py-1">
+                <div className="h-4 w-16 rounded bg-muted" />
+                <div className="h-7 w-7 rounded-md bg-muted" />
+              </div>
+              {Array.from({ length: 4 }, (_, idx) => (
+                <div key={idx} className="rounded-lg border border-border/60 bg-card p-3 space-y-2">
+                  <div className="flex items-center gap-2">
+                    <div className="h-5 w-5 shrink-0 rounded bg-muted" />
+                    <div className="h-3.5 rounded bg-muted" style={{ width: `${70 - (idx % 3) * 12}%` }} />
+                  </div>
+                  <div className="h-2.5 w-24 rounded bg-muted/70" />
+                </div>
+              ))}
             </div>
-            </CollectionFeedback>
-          ) : (
-            <div className="flex min-h-96 h-full items-center justify-center">
-              <CollectionFeedback loading={isLoading} error={error} retry={refetch}>
-                <EmptyState figure={moduleFigure.learning} title={t("给学到的东西，留一页位置", "A page for what you learn")}
-                  hint={t("从一门课程开始，把零散的理解慢慢连起来。", "Start with a course and connect what you learn along the way.")}
-                  action={<Button onClick={() => { setEditingCourse(null); setCourseModalOpen(true); }}>{t("新建课程", "Create a course")}</Button>} />
-              </CollectionFeedback>
+            <div className="flex-1 min-w-0 min-h-0">{notePanelSkeleton}</div>
+          </div>
+        ) : (
+          <>
+            {courses.length > 0 && <div className="h-64 md:h-auto md:w-72 shrink-0 border-b md:border-b-0 md:border-r border-border">
+              <LearningCourseSidebar
+                courses={orderedCourses}
+                selectedId={effectiveSelectedId}
+                noteCounts={selectedCourse ? { [selectedCourse.id]: notes.length } : {}}
+                onSelect={id => { void handleSelectCourse(id); }}
+                onReorder={handleReorderCourses}
+                onAdd={() => {
+                  setEditingCourse(null);
+                  setCourseModalOpen(true);
+                }}
+                onEdit={(course) => {
+                  setEditingCourse(course);
+                  setCourseModalOpen(true);
+                }}
+                onDelete={setCourseToDelete}
+              />
+            </div>}
+            <div className="flex-1 min-w-0 min-h-0">
+              {selectedCourse ? (
+                <CollectionFeedback loading={notesLoading && notes.length === 0} error={notes.length === 0 ? notesError : null} retry={reloadNotes} skeleton={notePanelSkeleton}>
+                <div
+                  key={selectedCourse.id}
+                  onAnimationEnd={() => setCourseDir(0)}
+                  className={courseDir > 0 ? "continuity-slide-up h-full" : courseDir < 0 ? "continuity-slide-down h-full" : "h-full"}
+                >
+                <LearningNotePanel
+                  ref={notePanelRef}
+                  initialNoteId={requestedNote||undefined}
+                  course={selectedCourse}
+                  notes={notes}
+                  onCreateNote={handleCreateNote}
+                  onSaveNote={handleSaveNote}
+                  onDeleteNote={values => deleteNote.mutateAsync(values)}
+                />
+                </div>
+                </CollectionFeedback>
+              ) : (
+                <div className="flex min-h-96 h-full items-center justify-center">
+                  <CollectionFeedback loading={false} error={error} retry={refetch}>
+                    <EmptyState figure={moduleFigure.learning} title={t("给学到的东西，留一页位置", "A page for what you learn")}
+                      hint={t("从一门课程开始，把零散的理解慢慢连起来。", "Start with a course and connect what you learn along the way.")}
+                      action={<Button onClick={() => { setEditingCourse(null); setCourseModalOpen(true); }}>{t("新建课程", "Create a course")}</Button>} />
+                  </CollectionFeedback>
+                </div>
+              )}
             </div>
-          )}
-        </div>
+          </>
+        )}
       </div>
       <LearningCourseModal
         open={courseModalOpen}

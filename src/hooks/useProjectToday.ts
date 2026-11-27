@@ -1,3 +1,4 @@
+import { updateArrangementCache, type ProjectArrangement } from "@/lib/projectTodayCache";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useDemoMode } from "@/contexts/DemoModeContext";
 import { supabase } from "@/integrations/supabase/client";
@@ -40,14 +41,19 @@ function useProjectCards(day?: string, enabled = true) {
 export function useTodayProjectTasks(day: string, enabled = true) { return useProjectCards(day, enabled); }
 export function useWarehouseProjectTasks() { return useProjectCards(); }
 
-type Change = { id: string; projectId: string; action: "add" | "remove" | "complete" | "finish" | "reopen" };
 export function useProjectTodayAction(day: string) {
   const { isDemo, demoData, updateRecord } = useDemoMode();
   const qc = useQueryClient();
   const { toast } = useToast();
   const { t } = useLang();
   return useMutation({
-    mutationFn: async ({ id, projectId, action }: Change) => {
+    networkMode: "always",
+    onMutate: async (change: ProjectArrangement) => {
+      if (isDemo) return;
+      await Promise.all([qc.cancelQueries({queryKey:["projects"]}), qc.cancelQueries({queryKey:["project_tasks",change.projectId]})]);
+      return updateArrangementCache(qc, change, day);
+    },
+    mutationFn: async ({ id, projectId, action }: ProjectArrangement) => {
       if (!isDemo) {
         const { error } = action === "finish" || action === "reopen"
           ? await supabase.rpc("set_project_task_done", { p_project_id: projectId, p_task_id: id, p_done: action === "finish" })
@@ -74,7 +80,7 @@ export function useProjectTodayAction(day: string) {
         updateRecord("project_tasks", id, { today_date: day });
       }
     },
-    onError: () => toast({ title: t("更改未保存，请刷新后重试", "Changes not saved. Refresh and try again."), variant: "destructive" }),
+    onError: (_error, _change, restore) => { restore?.(); toast({ title: t("更改未保存，请重试", "Changes not saved. Try again."), variant: "destructive" }); },
     onSettled: async (_, __, change) => {
       await Promise.all([
         qc.invalidateQueries({ queryKey: ["projects"] }),

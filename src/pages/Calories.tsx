@@ -1,3 +1,4 @@
+import { useSearchTarget } from "@/components/SearchFocus";
 import { Heading, Paragraph } from "@/components/ui/typography";
 import { moduleFigure } from "@/components/concepts/catalog";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -49,7 +50,8 @@ export default function CaloriesPage() {
     exercise: t("运动", "Exercise"),
   };
   const today = toISODate(new Date());
-  const [selectedDate, setSelectedDate] = useState(today);
+  const date = useSearchTarget().get("date");
+  const [selectedDate, setSelectedDate] = useState(date && /^\d{4}-\d{2}-\d{2}$/.test(date) && !isNaN(parseISO(date).getTime()) ? date : today);
   const [activeMeal, setActiveMeal] = useState<string | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [editingItem, setEditingItem] = useState<any>(null);
@@ -63,10 +65,10 @@ export default function CaloriesPage() {
   const deleteMutation = calorieHooks.useDelete();
 
   const navDays = useMemo(() => Array.from({ length: 7 }, (_, index) => toISODate(addDays(subDays(new Date(), 6), index))), []);
-  const dayOptions = useMemo(() => navDays.map((date) => ({
+  const dayOptions = useMemo(() => (navDays.includes(selectedDate) ? navDays : [selectedDate, ...navDays]).map((date) => ({
     value: date,
     label: format(parseISO(date), lang === "zh" ? "EEE d" : "EEE d", { locale }),
-  })), [navDays, lang, locale]);
+  })), [navDays, selectedDate, lang, locale]);
 
   const records = useMemo(() => (allCalorieRecords as any[])
     .filter((record) => record.date === selectedDate)
@@ -88,7 +90,9 @@ export default function CaloriesPage() {
     document.getElementById(`meal-${pinnedMeal}`)?.scrollIntoView({ behavior: "smooth", block: "nearest" });
   }, [pinnedMeal]);
 
+  const [formError, setFormError] = useState("");
   const openSheet = (mealType: string, item?: any) => {
+    setFormError("");
     setEditingItem(item ?? null);
     setForm(item
       ? { food_name: item.food_name, calories: String(item.calories), meal_type: item.meal_type, notes: item.notes || "" }
@@ -97,6 +101,7 @@ export default function CaloriesPage() {
   };
 
   const handleSave = async () => {
+    setFormError("");
     const calories = Number(form.calories);
     if (!form.food_name.trim() || !Number.isFinite(calories) || calories <= 0) {
       toast({ title: t("请填写食物名称和热量", "Please fill food name and calories"), variant: "destructive" });
@@ -140,12 +145,13 @@ export default function CaloriesPage() {
         <label htmlFor="cal-notes" className="mb-1 block text-sm font-medium">{t("备注", "Notes")}</label>
         <input id="cal-notes" className="ledger-field" value={form.notes} onChange={(event) => setForm({ ...form, notes: event.target.value })} />
       </div>
+      {formError && <p role="alert" className="text-sm text-destructive">{formError}</p>}
       <ActionButton
         label={t("保存", "Save")}
         pendingLabel={t("保存中…", "Saving…")}
         successLabel={t("已保存", "Saved")}
         onAction={handleSave}
-        onActionError={() => {}}
+        onActionError={error => setFormError(t("保存失败，请重试", "Save failed. Try again.") + " · " + (error instanceof Error ? error.message : String(error)))}
         className="w-full justify-center"
       />
     </div>
@@ -158,12 +164,46 @@ export default function CaloriesPage() {
           <SegmentedControl
             label={t("选择日期", "Choose a day")}
             options={dayOptions}
-            value={navDays.includes(selectedDate) ? selectedDate : today}
+            value={selectedDate}
             onValueChange={setSelectedDate}
           />
         </ArcScope>
 
-        {allCalorieRecords.length === 0 ? <CollectionFeedback loading={isLoading} error={error} retry={refetch}>
+        {allCalorieRecords.length === 0 ? <CollectionFeedback
+          loading={isLoading}
+          error={error}
+          retry={refetch}
+          skeleton={
+            <div className="grid items-start gap-6 xl:grid-cols-[minmax(32rem,1fr)_minmax(0,1.2fr)] animate-pulse" aria-hidden="true">
+              <div className="space-y-4 xl:border-r xl:border-border xl:pr-6">
+                <div className="rounded-xl border border-border/50 bg-card p-5 space-y-3">
+                  <div className="h-3.5 w-24 rounded bg-muted" />
+                  <div className="h-9 w-36 rounded bg-muted" />
+                  <div className="h-1.5 w-full rounded-full bg-muted/70" />
+                </div>
+                <div className="grid grid-cols-3 gap-3">
+                  {Array.from({ length: 3 }, (_, idx) => (
+                    <div key={idx} className="rounded-lg border border-border/50 bg-card p-3 space-y-2">
+                      <div className="h-3 w-12 rounded bg-muted" />
+                      <div className="h-4 w-16 rounded bg-muted/80" />
+                    </div>
+                  ))}
+                </div>
+              </div>
+              <div className="space-y-2.5">
+                {Array.from({ length: 4 }, (_, idx) => (
+                  <div key={idx} className="flex items-center justify-between rounded-lg border border-border/50 bg-card px-4 py-3.5">
+                    <div className="flex items-center gap-3">
+                      <div className="h-6 w-6 rounded-md bg-muted" />
+                      <div className="h-3.5 w-24 rounded bg-muted" />
+                    </div>
+                    <div className="h-3.5 w-16 rounded bg-muted/70" />
+                  </div>
+                ))}
+              </div>
+            </div>
+          }
+        >
           <EmptyState figure={moduleFigure.calories} title={t("从今天的一餐开始", "Start with a meal today")}
             hint={t("记下吃了什么，热量与餐次分布会慢慢清晰。", "Record a meal to start seeing your intake and meal patterns.")}
             action={<Button onClick={() => openSheet("lunch")}>{t("记录第一餐", "Log your first meal")}</Button>} />
@@ -190,7 +230,7 @@ export default function CaloriesPage() {
                 </Paragraph>
                 <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-muted" aria-hidden="true">
                   <div
-                    className="h-full origin-left rounded-full bg-foreground transition-transform duration-500 ease-out"
+                    className="h-full origin-left rounded-full bg-foreground transition-transform duration-md ease-linear"
                     style={{ transform: `scaleX(${Math.max(0, Math.min(1, totalCalories / target))})` }}
                   />
                 </div>
@@ -237,7 +277,7 @@ export default function CaloriesPage() {
               ) : (
                 <div className="space-y-1">
                   {mealRecords.map((record) => (
-                    <div key={record.id} data-continuity-origin className="flex items-center justify-between rounded-lg border border-border bg-card px-3 py-1.5">
+                    <div key={record.id} data-search-id={record.id} data-continuity-origin className="flex items-center justify-between rounded-lg border border-border bg-card px-3 py-1.5">
                       <div className="flex min-w-0 items-center gap-3">
                         <span className="truncate text-sm">{record.food_name}</span>
                         <span className="shrink-0 text-xs font-medium text-cat-orange">{record.calories} kcal</span>
@@ -255,6 +295,10 @@ export default function CaloriesPage() {
                             prompt={t("删除这条记录？", "Delete this record?")}
                             confirmLabel={t("删除", "Delete")}
                             cancelLabel={t("取消", "Cancel")}
+                            pendingLabel={t("正在删除", "Deleting")}
+                            errorLabel={t("删除失败", "Delete failed")}
+                            retryLabel={t("重试", "Retry")}
+                            resultTimeout={0}
                             doneLabel={t("已删除", "Deleted")}
                             onConfirm={() => deleteMutation.mutateAsync(record.id)}
                           />

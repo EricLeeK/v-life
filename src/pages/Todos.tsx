@@ -1,3 +1,7 @@
+import { HabitSearchRecord } from "@/components/HabitSearchRecord";
+import { useSearchTarget } from "@/components/SearchFocus";
+import { useDelayedBusy } from "@/hooks/useDelayedBusy";
+import { getErrorMessage } from "@/lib/errorMessage";
 import { ProjectIcon } from "@/components/projects/ProjectIcon";
 import { projectCoverAccent } from "@/components/projects/board-model";
 import "@/components/projects/project-board.css";
@@ -14,6 +18,7 @@ import { moduleFigure } from "@/components/concepts/catalog";
 import { CollectionFeedback } from "@/components/concepts/CollectionFeedback";
 import { useState, useRef, useLayoutEffect } from "react";
 import { motion } from "motion/react";
+import { motionTokens } from "@/lib/motion-tokens";
 import { Link, useLocation } from "react-router-dom";
 import { AppLayout } from "@/components/AppLayout";
 import { Button } from "@/components/ui/button";
@@ -143,15 +148,23 @@ export default function TodosPage() {
   };
   const location = useLocation();
   const cards = useWarehouseProjectTasks();
+  const projectWait = useDelayedBusy(Boolean(cards.isLoading));
   const { data: settings } = useSettings();
   const day = getLocalDateString(new Date(), settings?.day_start_hour || 0);
   const changeCard = useProjectTodayAction(day);
   const openCreateFromDashboard = new URLSearchParams(location.search).get("new") === "1";
+  const target = useSearchTarget();
   const [filters, setFilters] = useState<AppliedFilter[]>([]);
+  const [searchOwner, setSearchOwner] = useState(() =>
+    target.get("parent") ?? target.get("habit") ?? target.get("focus")
+  );
   const [archivedBatch, setArchivedBatch] = useState<string[]>([]);
   const [archivePending, setArchivePending] = useState(false);
   const [dialogOpen, setDialogOpen] = useState(openCreateFromDashboard);
   const [editDialogOpen, setEditDialogOpen] = useState(false);
+  const deleteLock = useRef(false);
+  const [deleteFailure, setDeleteFailure] = useState("");
+  const [isDeleting, setIsDeleting] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<{ id: string; title: string } | null>(null);
   
   // Forms
@@ -177,6 +190,7 @@ export default function TodosPage() {
   // Expanded Tasks State (default ARIS expanded)
   const [expandedTasks, setExpandedTasks] = useState<Record<string, boolean>>({
     "demo-t-ai-04": true,
+    ...(target.get("parent") ? {[target.get("parent")!]:true} : {}),
   });
 
   // Lock element position under mouse cursor upon expand/collapse
@@ -231,6 +245,7 @@ export default function TodosPage() {
   const { toast } = useToast();
 
   const { data: todos = [], isLoading, error, refetch } = todoHooks.useList();
+  const personalWait = useDelayedBusy(Boolean(isLoading));
 
   const existingCategories = taskCategories(todos, (cards.data ?? []).map(card => card.projects));
 
@@ -241,6 +256,16 @@ export default function TodosPage() {
   // Separate parent and child tasks
   const parentTodos = todos.filter((t: any) => !t.parent_id);
   const childTodos = todos.filter((t: any) => t.parent_id);
+
+  // Resolve the destination from live data before committing the list. After
+  // this visit's first match, edits and filters belong entirely to the user.
+  if (searchOwner) {
+    const owner = parentTodos.find((todo) => todo.id === searchOwner);
+    if (owner) {
+      setSearchOwner(null);
+      if (owner.is_archived) setFilters([{ id: ARCHIVE_FILTER_ID, value: "archived" }]);
+    }
+  }
 
   // Filters apply to parent todos before the existing habit pinning and view grouping.
   const categoryFilter = filters.find((filter) => filter.id === CATEGORY_FILTER_ID)?.value;
@@ -541,10 +566,10 @@ export default function TodosPage() {
     const isExpanded = !!expandedTasks[item.id];
 
     return (
-      <div key={item.id} style={{ ['--i' as any]: index }} className="enter-up space-y-2 mb-2.5">
+      <div key={item.id} data-search-id={item.id} style={{ ['--i' as any]: index }} className="enter-up space-y-2 mb-2.5">
         <div
           data-continuity-origin
-          className={`bg-card rounded-lg border border-border transition-all duration-200 p-3.5 hover:border-[var(--line-strong)] ${
+          className={`bg-card rounded-lg border border-border transition-all duration-press p-3.5 hover:border-[var(--line-strong)] ${
             item.is_completed ? "opacity-60 bg-muted/40" : ""
           }`}
         >
@@ -612,7 +637,7 @@ export default function TodosPage() {
                   <div className="flex items-center justify-between w-[86px] shrink-0 mr-1 bg-muted px-2 py-0.5 rounded-md border border-border">
                     <div className="h-1.5 w-9 bg-background rounded-full overflow-hidden shrink-0 hidden sm:block">
                       <div
-                        className="h-full bg-cat-yellow rounded-full transition-all duration-300"
+                        className="h-full bg-cat-yellow rounded-full transition-all duration-md ease-linear"
                         style={{ width: `${progressPercent}%` }}
                       />
                     </div>
@@ -702,6 +727,7 @@ export default function TodosPage() {
               </div>
             </div>
 
+            {target.get("habit") === item.id && target.get("focus") && <HabitSearchRecord id={target.get("focus")!} />}
             {/* Expanded task details; priority remains at the top right. */}
             {isExpanded && (
               <div className="col-start-3 min-w-0 mt-2 pt-1.5 flex flex-wrap items-center gap-3 text-xs text-muted-foreground border-t border-border">
@@ -736,7 +762,7 @@ export default function TodosPage() {
                   <div className="flex-1 flex items-center max-w-xs sm:max-w-md mx-2">
                     <div className="h-1.5 w-full bg-background rounded-full overflow-hidden">
                       <div
-                        className="h-full bg-cat-yellow rounded-full transition-all duration-300"
+                        className="h-full bg-cat-yellow rounded-full transition-all duration-md ease-linear"
                         style={{ width: `${progressPercent}%` }}
                       />
                     </div>
@@ -794,7 +820,7 @@ export default function TodosPage() {
                   ariaLabel={t("子任务列表", "Subtasks")}
                   labelItem={(sub) => sub.title}
                   renderItem={(sub) => (
-                    <div
+                    <div data-search-id={sub.id}
                       className={`bg-card hover:bg-muted/40 border border-border rounded-md px-3 py-2.5 flex items-center gap-2.5 text-xs text-foreground transition-colors duration-150 ${
                         sub.is_completed ? "opacity-90" : ""
                       }`}
@@ -1231,12 +1257,14 @@ export default function TodosPage() {
           </div>
         </div>
 
+        {projectWait && <CollectionFeedback loading>{null}</CollectionFeedback>}
+        {(personalWait || error) && <CollectionFeedback loading={personalWait && !error} error={error} retry={refetch}>{null}</CollectionFeedback>}
         {cards.error && <div role="alert" className="flex items-center gap-2 text-sm text-muted-foreground">
           {t("暂时无法读取项目任务", "Project tasks unavailable")}
           <Button variant="ghost" size="sm" onClick={() => void cards.refetch()}>{t("重试", "Retry")}</Button>
         </div>}
         {/* Task List Grouped */}
-        {groupedEntries.length === 0 && projectRows.length === 0 && !cards.isLoading && !cards.error ? (
+        {groupedEntries.length === 0 && projectRows.length === 0 && !isLoading && !personalWait && !error && !cards.isLoading && !projectWait && !cards.error ? (
           <CollectionFeedback loading={isLoading} error={error} retry={refetch}>
             <EmptyState figure={moduleFigure.todos}
               title={filters.length > 0 ? t("没有符合筛选的待办", "No matching to-dos") : t("给下一件事留个位置", "A place for your next task")}
@@ -1282,7 +1310,7 @@ export default function TodosPage() {
             const taskList = (
               <div className="space-y-1 pt-2">
                 {entries.map((entry) => (
-                  <motion.div key={entry.id} layout="position" transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}>
+                  <motion.div key={entry.id} layout="position" transition={motionTokens.transition.reflow}>
                     {entry.projectCards ? renderProjectGroup(entry.projectCards) : renderTodoItem(entry.item)}
                   </motion.div>
                 ))}
@@ -1440,7 +1468,7 @@ export default function TodosPage() {
       </Dialog>
 
       {/* Destructive confirmation for task / subtask deletes */}
-      <AlertDialog open={!!pendingDelete} onOpenChange={(open) => { if (!open) setPendingDelete(null); }}>
+      <AlertDialog open={!!pendingDelete} onOpenChange={(open) => { if (!open && !deleteLock.current) { setPendingDelete(null); setDeleteFailure(""); } }}>
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>{t("删除这条任务？", "Delete this task?")}</AlertDialogTitle>
@@ -1448,16 +1476,31 @@ export default function TodosPage() {
               {t(`「${pendingDelete?.title ?? ""}」将被删除，且无法恢复。`, `“${pendingDelete?.title ?? ""}” will be deleted and cannot be undone.`)}
             </AlertDialogDescription>
           </AlertDialogHeader>
+          {deleteFailure && <p role="alert" className="text-sm text-destructive">{deleteFailure}</p>}
           <AlertDialogFooter>
-            <AlertDialogCancel>{t("取消", "Cancel")}</AlertDialogCancel>
+            <AlertDialogCancel disabled={isDeleting}>{t("取消", "Cancel")}</AlertDialogCancel>
             <AlertDialogAction
-              onClick={() => {
-                if (pendingDelete) deleteMutation.mutate(pendingDelete.id);
-                setPendingDelete(null);
+              aria-busy={isDeleting}
+              aria-disabled={isDeleting}
+              onClick={async (event) => {
+                event.preventDefault();
+                if (!pendingDelete || deleteLock.current) return;
+                deleteLock.current = true;
+                setIsDeleting(true);
+                setDeleteFailure("");
+                try {
+                  await deleteMutation.mutateAsync(pendingDelete.id);
+                  setPendingDelete(null);
+                } catch (error) {
+                  setDeleteFailure(t("删除失败", "Delete failed") + " · " + getErrorMessage(error));
+                } finally {
+                  deleteLock.current = false;
+                  setIsDeleting(false);
+                }
               }}
               className="bg-destructive text-white hover:bg-destructive/90"
             >
-              {t("删除", "Delete")}
+              {deleteFailure ? t("重试", "Retry") : t("删除", "Delete")}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

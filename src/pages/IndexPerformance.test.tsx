@@ -50,7 +50,7 @@ describe("dashboard request budget", () => {
     expect(screen.queryByText("本周目标完成")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "展开状态洞察" }));
     await waitFor(() => expect(fetchedKeys().some(k => k[0] === "calories" && k[1] === "range")).toBe(true));
-    expect(await screen.findByText("本周暂无记录")).toBeVisible();
+    await waitFor(() => expect(screen.getByText("本周暂无记录")).toBeVisible());
     expect(fetchedKeys()).toHaveLength(13);
     fireEvent.click(screen.getByRole("button", { name: "收起洞察" }));
     // The exit animation can retain inert DOM; the closed panel must be inaccessible.
@@ -79,11 +79,11 @@ describe("dashboard request budget", () => {
     const { client } = mount();
     await waitFor(() => expect(client.isFetching()).toBe(0));
     fireEvent.click(screen.getByRole("button", { name: "展开状态洞察" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("洞察数据未能加载");
+    expect(await screen.findByRole("alert")).toHaveTextContent("读取失败");
     expect(screen.queryByText("本周暂无记录")).not.toBeInTheDocument();
     state.historyError = false;
     fireEvent.click(screen.getByRole("button", { name: "重试" }));
-    expect(await screen.findByText("本周暂无记录")).toBeVisible();
+    await waitFor(() => expect(screen.getByText("本周暂无记录")).toBeVisible());
   });
 
   it("shares finance data while keeping adjacent-month rows out of the monthly total", async () => {

@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { useLang } from "@/contexts/LanguageContext";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { SkeletonBox } from "skullet/react";
+import { ProjectsSkeleton } from "@/components/projects/ProjectsSkeleton";
 import { cn } from "@/lib/utils";
 
 export type SkeletonKind =
@@ -15,6 +16,7 @@ export type SkeletonKind =
   | "belongings"
   | "goals"
   | "thoughts"
+  | "projects"
   | "workspace"
   | "weight"
   | "settings"
@@ -46,7 +48,7 @@ const ROUTES: Array<RouteSkeletonSpec & { match: (pathname: string) => boolean }
   { match: (p) => p.startsWith("/belongings"), kind: "belongings", titleZh: "用品管理", titleEn: "Belongings", statusZh: "正在加载用品", statusEn: "Loading belongings", header: true, fullBleed: false, description: true },
   { match: (p) => p.startsWith("/goals"), kind: "goals", titleZh: "目标", titleEn: "Goals", statusZh: "正在加载目标", statusEn: "Loading goals", header: true, fullBleed: false, description: true },
   { match: (p) => p.startsWith("/thoughts"), kind: "thoughts", titleZh: "随想", titleEn: "Thoughts", statusZh: "正在加载随想", statusEn: "Loading thoughts", header: true, fullBleed: false, description: false },
-  { match: (p) => p.startsWith("/projects"), kind: "workspace", titleZh: "项目管理", titleEn: "Projects", statusZh: "正在加载项目", statusEn: "Loading projects", header: true, fullBleed: true, description: false },
+  { match: (p) => p.startsWith("/projects"), kind: "projects", titleZh: "项目管理", titleEn: "Projects", statusZh: "正在加载项目", statusEn: "Loading projects", header: true, fullBleed: true, description: false },
   { match: (p) => p.startsWith("/learning-notes"), kind: "workspace", titleZh: "学习笔记", titleEn: "Learning Notes", statusZh: "正在加载学习笔记", statusEn: "Loading learning notes", header: true, fullBleed: true, description: false },
   { match: (p) => p.startsWith("/weight-loss"), kind: "weight", titleZh: "减肥专项", titleEn: "Weight Loss", statusZh: "正在加载减肥专项", statusEn: "Loading weight loss", header: true, fullBleed: false, description: false },
   { match: (p) => p.startsWith("/settings"), kind: "settings", titleZh: "设置", titleEn: "Settings", statusZh: "正在加载设置", statusEn: "Loading settings", header: true, fullBleed: false, description: false },
@@ -218,6 +220,8 @@ function SkeletonBody({ kind }: { kind: SkeletonKind }) {
           </div>
         </div>
       );
+    case "projects":
+      return <ProjectsSkeleton />;
     case "workspace":
       return (
         <div className="flex h-full min-h-0 flex-1 flex-col md:flex-row">
@@ -339,7 +343,7 @@ export function AppLoadingSkeleton({ pathname }: { pathname: string }) {
   return (
     <div className="flex min-h-screen bg-background text-foreground" data-auth-loading>
       <aside aria-hidden="true" className="hidden w-64 shrink-0 space-y-8 border-r border-border p-4 md:block">
-        <div className="flex h-8 items-center gap-2"><img src="/v-life-icon.svg" alt="" className="h-8 w-8" /><span className="font-semibold">V-Life</span></div>
+        <div className="flex items-center gap-3 py-1"><img src="/v-life-logo.webp" alt="" className="h-14 w-14 shrink-0 object-contain" /><span className="text-[22px] font-bold leading-none tracking-tight">V-Life</span></div>
         <Rows count={8} />
       </aside>
       <div className="flex min-w-0 flex-1 flex-col">

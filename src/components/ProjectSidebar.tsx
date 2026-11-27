@@ -25,7 +25,7 @@ function SidebarProjectProgress({ projectId, archived = false }: { projectId: st
     <div className={`${archived ? "mt-1.5" : "mt-2"} flex items-center gap-2`}>
       <div className="flex-1 h-1.5 rounded-full bg-muted">
         <div
-          className={`h-full rounded-full ${archived ? "bg-cat-green" : "bg-primary/60"} transition-all`}
+          className={`h-full rounded-full ${archived ? "bg-cat-green" : "bg-primary/60"} transition-all ease-linear`}
           style={{ width: `${progress ?? 0}%` }}
         />
       </div>
@@ -46,7 +46,9 @@ export function ProjectSidebar({ projects, selectedId, onSelect, onAdd, onEdit }
   const { t } = useLang();
   const reduced = useReducedMotion();
   const groupId = useId();
-  const [showArchived, setShowArchived] = useState(false);
+  const [showArchived, setShowArchived] = useState(() =>
+    projects.some(project => project.id === selectedId && (project.status === "archived" || project.status === "completed"))
+  );
   const updateProject = useUpdateProject();
   // Optimistic per-group order until the refetch lands.
   const [override, setOverride] = useState<Record<string, string[]> | null>(null);
@@ -106,7 +108,7 @@ export function ProjectSidebar({ projects, selectedId, onSelect, onAdd, onEdit }
                   aria-hidden="true"
                   layoutId="project-sidebar-selected"
                   className="pointer-events-none absolute inset-0 z-0 rounded-[inherit] bg-muted/65 ring-1 ring-primary/20"
-                  transition={reduced ? { duration: 0 } : motionTokens.spring.responsive}
+                  transition={reduced ? { duration: 0 } : motionTokens.transition.indicator}
                 />
               )}
               <div className="relative z-10 flex items-center gap-2">
@@ -160,7 +162,7 @@ export function ProjectSidebar({ projects, selectedId, onSelect, onAdd, onEdit }
           <CollapsibleTrigger asChild>
             <Button variant="ghost" size="sm" className="w-full justify-between text-muted-foreground hover:text-foreground text-xs min-h-[32px]">
               <span>{t("已完成 / 归档", "Completed / Archived")} ({grouped.done.length})</span>
-              <ChevronRight className={`h-3.5 w-3.5 transition-transform duration-200 ease-[var(--ease-continuity)] motion-reduce:transition-none ${showArchived ? "rotate-90" : ""}`} />
+              <ChevronRight className={`h-3.5 w-3.5 transition-transform duration-sm ease-out-strong motion-reduce:transition-none ${showArchived ? "rotate-90" : ""}`} />
             </Button>
           </CollapsibleTrigger>
           <CollapsibleContent className="pt-1.5 space-y-1">

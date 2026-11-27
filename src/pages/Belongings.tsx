@@ -1,3 +1,4 @@
+import { RecordDeleteButton } from "@/components/RecordDeleteButton";
 import { moduleFigure } from "@/components/concepts/catalog";
 import { EmptyState } from "@/components/ui/empty-state";
 import { FlipStage } from "@/components/ui/flip-stage";
@@ -146,11 +147,28 @@ export default function BelongingsPage() {
 
           <TabsContent value="subscriptions"><SubscriptionPanel /></TabsContent>
           <TabsContent value="daily">
-            {dailyItems.length === 0 ? <CollectionFeedback loading={dailyLoading} error={dailyError} retry={reloadDaily}><EmptyState figure={moduleFigure.daily} title={t("家里的常备物，都有个位置", "A home for your everyday essentials")} hint={t("记下日用品，下次补货前先看一眼。", "Keep track of everyday items before you restock.")} action={<Button onClick={() => { resetEditor(); setDailyDialog(true); }}>{t("添加第一件日用品", "Add your first item")}</Button>} /></CollectionFeedback> : (
+            {dailyItems.length === 0 ? <CollectionFeedback
+              loading={dailyLoading}
+              error={dailyError}
+              retry={reloadDaily}
+              skeleton={
+                <div className="divide-y divide-border/60 rounded-lg border border-border/50 bg-card animate-pulse" aria-hidden="true">
+                  {Array.from({ length: 4 }, (_, idx) => (
+                    <div key={idx} className="flex items-center justify-between gap-4 px-4 py-3.5">
+                      <div className="flex items-center gap-3 flex-1 min-w-0">
+                        <div className="h-3.5 rounded bg-muted" style={{ width: `${40 + (idx % 3) * 14}%` }} />
+                        <div className="h-3 w-12 rounded bg-muted/70" />
+                      </div>
+                      <div className="h-3 w-16 shrink-0 rounded bg-muted/70" />
+                    </div>
+                  ))}
+                </div>
+              }
+            ><EmptyState figure={moduleFigure.daily} title={t("家里的常备物，都有个位置", "A home for your everyday essentials")} hint={t("记下日用品，下次补货前先看一眼。", "Keep track of everyday items before you restock.")} action={<Button onClick={() => { resetEditor(); setDailyDialog(true); }}>{t("添加第一件日用品", "Add your first item")}</Button>} /></CollectionFeedback> : (
               <FlipStage flipKey={dailyItems.map((item: any) => item.id).join(",")}>
               <ul className="row-list">
                 {dailyItems.map((item: any, i: number) => (
-                  <li key={item.id} data-flip-id={item.id} data-continuity-origin style={{ ['--i' as any]: i }} className="row-item enter-up">
+                  <li key={item.id} data-search-id={item.id} data-flip-id={item.id} data-continuity-origin style={{ ['--i' as any]: i }} className="row-item enter-up">
                     <div className="row-main">
                       <span className="row-title">{item.name}</span>
                       <span className="row-meta">{item.category}</span>
@@ -158,7 +176,7 @@ export default function BelongingsPage() {
                     </div>
                     <div className="row-actions">
                       <Button variant="ghost" size="icon" aria-label={t("编辑日用品", "Edit item")} className="h-8 w-8" onClick={() => { setEditingItem(item); setDailyForm({ name: item.name, category: item.category, purchase_date: item.purchase_date || "", notes: item.notes || "" }); setDailyDialog(true); }}><Edit2 className="h-3.5 w-3.5" /></Button>
-                      <Button variant="ghost" size="icon" aria-label={t("删除日用品", "Delete item")} className="h-8 w-8" onClick={() => dailyDelete.mutate(item.id)}><Trash2 className="h-3.5 w-3.5" /></Button>
+                      <RecordDeleteButton label={t("删除日用品", "Delete item")} className="h-8 w-8" onDelete={() => dailyDelete.mutateAsync(item.id)}><Trash2 className="h-3.5 w-3.5" /></RecordDeleteButton>
                     </div>
                   </li>
                 ))}
@@ -168,14 +186,34 @@ export default function BelongingsPage() {
           </TabsContent>
 
           <TabsContent value="durable">
-            {durableItems.length === 0 ? <CollectionFeedback loading={durableLoading} error={durableError} retry={reloadDurable}><EmptyState figure={moduleFigure.durable} title={t("让每一件好物，都用得值得", "Make the most of things you keep")} hint={t("记下购入价格和日期，看看每天摊下来多少钱。", "Add its price and purchase date to follow the daily cost.")} action={<Button onClick={() => { resetEditor(); setDurableDialog(true); }}>{t("添加第一件耐用品", "Add a durable item")}</Button>} /></CollectionFeedback> : (
+            {durableItems.length === 0 ? <CollectionFeedback
+              loading={durableLoading}
+              error={durableError}
+              retry={reloadDurable}
+              skeleton={
+                <div className="divide-y divide-border/60 rounded-lg border border-border/50 bg-card animate-pulse" aria-hidden="true">
+                  {Array.from({ length: 4 }, (_, idx) => (
+                    <div key={idx} className="space-y-2.5 px-4 py-4">
+                      <div className="flex items-center justify-between gap-4">
+                        <div className="flex items-center gap-3 flex-1 min-w-0">
+                          <div className="h-3.5 rounded bg-muted" style={{ width: `${42 + (idx % 3) * 12}%` }} />
+                          <div className="h-3 w-12 rounded bg-muted/70" />
+                        </div>
+                        <div className="h-3.5 w-20 shrink-0 rounded bg-muted" />
+                      </div>
+                      <div className="h-[3px] w-full max-w-xs rounded bg-muted/70" />
+                    </div>
+                  ))}
+                </div>
+              }
+            ><EmptyState figure={moduleFigure.durable} title={t("让每一件好物，都用得值得", "Make the most of things you keep")} hint={t("记下购入价格和日期，看看每天摊下来多少钱。", "Add its price and purchase date to follow the daily cost.")} action={<Button onClick={() => { resetEditor(); setDurableDialog(true); }}>{t("添加第一件耐用品", "Add a durable item")}</Button>} /></CollectionFeedback> : (
               <FlipStage flipKey={durableItems.map((item: any) => item.id).join(",")}>
               <ul className="row-list">
                 {durableItems.map((item: any, i: number) => {
                   const calc = calcDurable(item);
                   const used = Math.min(1, calc.daysUsed / Math.max(1, Number(item.expected_lifespan_days) || 1));
                   return (
-                    <li key={item.id} data-flip-id={item.id} data-continuity-origin style={{ ['--i' as any]: i }} className="row-item enter-up items-start py-4">
+                    <li key={item.id} data-search-id={item.id} data-flip-id={item.id} data-continuity-origin style={{ ['--i' as any]: i }} className="row-item enter-up items-start py-4">
                       <div className="min-w-0 flex-1">
                         <div className="row-main">
                           <span className="row-title">{item.name}</span>
@@ -199,7 +237,7 @@ export default function BelongingsPage() {
                           setDurableForm({ name: item.name, category: item.category, purchase_price: String(item.purchase_price), purchase_date: item.purchase_date, expected_lifespan_days: String(item.expected_lifespan_days), notes: item.notes || "" });
                           setDurableDialog(true);
                         }}><Edit2 className="h-3.5 w-3.5" /></Button>
-                        <Button variant="ghost" size="icon" aria-label={t("删除耐用品", "Delete item")} className="h-8 w-8" onClick={() => durableDelete.mutate(item.id)}><Trash2 className="h-3.5 w-3.5" /></Button>
+                        <RecordDeleteButton label={t("删除耐用品", "Delete item")} className="h-8 w-8" onDelete={() => durableDelete.mutateAsync(item.id)}><Trash2 className="h-3.5 w-3.5" /></RecordDeleteButton>
                       </div>
                     </li>
                   );

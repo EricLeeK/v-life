@@ -1,3 +1,7 @@
+import { readRecordList } from "@/lib/readRecordList";
+import { patchTaskFields } from "@/lib/taskEditCache";
+import { moveCachedEvent } from "@/lib/scheduleRangeUpdate";
+import { deleteRecordById, removeConfirmedRow, type RecordTable } from "@/lib/confirmedDelete";
 import { supabase } from "@/integrations/supabase/client";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import type { Tables } from "@/integrations/supabase/types";
@@ -58,6 +62,7 @@ function useDemoMutation<TArgs>(table: keyof DemoDataStore, operation: "create" 
 
 // ============ Settings ============
 export function useSettings() {
+  const qc = useQueryClient();
   const { isDemo, demoData } = useDemoMode();
   const supa = useQuery({
     queryKey: ["settings"],
@@ -66,13 +71,14 @@ export function useSettings() {
       if (error) throw error;
       const picked = pickSettingsRow(data ?? []);
       if (picked) return picked;
-      const { data: newData, error: insertError } = await supabase
-        .from("settings")
-        .insert({})
-        .select()
-        .single();
-      if (insertError) throw insertError;
-      return newData;
+      qc.setQueryData(["settings-initializing"], true);
+      try {
+        const { data: newData, error: insertError } = await supabase.from("settings").insert({}).select().single();
+        if (insertError) throw insertError;
+        return newData;
+      } finally {
+        qc.setQueryData(["settings-initializing"], false);
+      }
     },
     enabled: !isDemo,
   });
@@ -118,7 +124,7 @@ export function useUpdateSettings() {
 }
 
 // ============ Generic CRUD hooks ============
-function useCrudHooks(table: string, queryKey: string, defaultOrder: string = "created_at") {
+function useCrudHooks(table: RecordTable, queryKey: string, defaultOrder: string = "created_at") {
   const useList = (filters?: Record<string, any>) => {
     const { isDemo, demoData } = useDemoMode();
     const supa = useQuery({
@@ -132,9 +138,7 @@ function useCrudHooks(table: string, queryKey: string, defaultOrder: string = "c
             }
           });
         }
-        const { data, error } = await query;
-        if (error) throw error;
-        return data as any[];
+        return readRecordList<any>(query);
       },
       enabled: !isDemo,
     });
@@ -187,7 +191,13 @@ function useCrudHooks(table: string, queryKey: string, defaultOrder: string = "c
         return data;
       },
       onMutate: async ({ id, ...updates }) => {
+        if (table === "todos" && Object.keys(updates).every(name => ["title","detail","estimated_minutes"].includes(name))) {
+          return { restoreEdit: await patchTaskFields(qc,id,updates) };
+        }
         await qc.cancelQueries({ queryKey: [queryKey] });
+        if (table === "schedule_events" && Object.keys(updates).length === 2 && updates.start_time && updates.end_time) {
+          return { restoreMove: moveCachedEvent(qc, id, {start_time: updates.start_time, end_time: updates.end_time}) };
+        }
         const queries = qc.getQueriesData<any[]>({ queryKey: [queryKey] });
         const snapshots = queries.map(([key, data]) => [key, data] as const);
         queries.forEach(([key, data]) => {
@@ -198,6 +208,8 @@ function useCrudHooks(table: string, queryKey: string, defaultOrder: string = "c
         return { snapshots };
       },
       onError: (_err, _vars, context) => {
+        if (context?.restoreEdit) { context.restoreEdit(); return; }
+        if (context?.restoreMove) { context.restoreMove(); return; }
         context?.snapshots?.forEach(([key, data]: any) => qc.setQueryData(key, data));
         toast({ title: "更新失败", description: getErrorMessage(_err), variant: "destructive" });
       },
@@ -219,30 +231,15 @@ function useCrudHooks(table: string, queryKey: string, defaultOrder: string = "c
   const useDelete = () => {
     const { isDemo, deleteRecord } = useDemoMode();
     const qc = useQueryClient();
-    const { toast } = useToast();
     const supa = useMutation({
+      networkMode: "always",
       mutationFn: async (id: string) => {
-        const { error } = await (supabase.from as any)(table).delete().eq("id", id);
-        if (error) throw error;
+        await deleteRecordById(table, id);
       },
-      onMutate: async (id) => {
-        await qc.cancelQueries({ queryKey: [queryKey] });
-        const queries = qc.getQueriesData<any[]>({ queryKey: [queryKey] });
-        const snapshots = queries.map(([key, data]) => [key, data] as const);
-        queries.forEach(([key, data]) => {
-          if (Array.isArray(data)) {
-            qc.setQueryData(key, data.filter((item: any) => item.id !== id));
-          }
-        });
-        return { snapshots };
-      },
-      onError: (_err, _vars, context) => {
-        context?.snapshots?.forEach(([key, data]: any) => qc.setQueryData(key, data));
-        toast({ title: "删除失败", description: getErrorMessage(_err), variant: "destructive" });
-      },
-      onSettled: () => {
-        qc.invalidateQueries({ queryKey: [queryKey] });
-        if (table === "finance_records") qc.invalidateQueries({ queryKey: ["subscription_payments"] });
+      onSuccess: async (_, id) => {
+        await removeConfirmedRow(qc, [queryKey], id);
+        if (table === "finance_records") void qc.invalidateQueries({ queryKey: ["subscription_payments"] });
+        if (table === "todos") void qc.invalidateQueries({ queryKey: ["daily_tasks"] });
       },
     });
     if (isDemo) {
@@ -275,14 +272,12 @@ export function useFinanceByMonth(year: number, month: number) {
   const supa = useQuery({
     queryKey: ["finance", "month", year, month],
     queryFn: async () => {
-      const { data, error } = await supabase
+      return readRecordList(supabase
         .from("finance_records")
         .select("*")
         .gte("date", start)
         .lt("date", end)
-        .order("date", { ascending: true });
-      if (error) throw error;
-      return data;
+        .order("date", { ascending: true }));
     },
     enabled: !isDemo,
   });
@@ -383,14 +378,12 @@ export function useScheduleByRange(start: Date, end: Date, enabled = true) {
   const supa = useQuery({
     queryKey: ["schedule", "range", start.toISOString(), end.toISOString()],
     queryFn: async () => {
-      const { data, error } = await supabase
+      return readRecordList(supabase
         .from("schedule_events")
         .select("*")
         .lt("start_time", end.toISOString())
         .gt("end_time", start.toISOString())
-        .order("start_time", { ascending: true });
-      if (error) throw error;
-      return data;
+        .order("start_time", { ascending: true }));
     },
     enabled: !isDemo && enabled,
   });
@@ -811,9 +804,7 @@ export function useLearningCourses() {
   const supa = useQuery({
     queryKey: ["learning_courses"],
     queryFn: async () => {
-      const { data, error } = await supabase.from("learning_courses").select("*").order("created_at", { ascending: false });
-      if (error) throw error;
-      return data as any[];
+      return readRecordList(supabase.from("learning_courses").select("*").order("created_at", { ascending: false }));
     },
     enabled: !isDemo,
   });
@@ -906,14 +897,12 @@ export function useLearningNotes(courseId?: string) {
   const supa = useQuery({
     queryKey: ["learning_notes", courseId],
     queryFn: async () => {
-      const { data, error } = await supabase
+      return readRecordList(supabase
         .from("learning_notes")
         .select("*")
         .eq("course_id", courseId)
         .order("note_date", { ascending: false, nullsFirst: false })
-        .order("created_at", { ascending: false });
-      if (error) throw error;
-      return data as any[];
+        .order("created_at", { ascending: false }));
     },
     enabled: !!courseId && !isDemo,
   });
@@ -994,26 +983,12 @@ export function useDeleteLearningNote() {
   const { isDemo, deleteRecord } = useDemoMode();
   const qc = useQueryClient();
   const supa = useMutation({
+    networkMode: "always",
     mutationFn: async ({ id }: { id: string; course_id: string }) => {
-      const { error } = await supabase.from("learning_notes").delete().eq("id", id);
-      if (error) throw error;
+      await deleteRecordById("learning_notes", id);
     },
-    onMutate: async ({ id, course_id }) => {
-      await qc.cancelQueries({ queryKey: ["learning_notes", course_id] });
-      const queries = qc.getQueriesData<any[]>({ queryKey: ["learning_notes", course_id] });
-      const snapshots = queries.map(([key, data]) => [key, data] as const);
-      queries.forEach(([key, data]) => {
-        if (Array.isArray(data)) {
-          qc.setQueryData(key, data.filter((item: any) => item.id !== id));
-        }
-      });
-      return { snapshots };
-    },
-    onError: (_err, { course_id }, context) => {
-      context?.snapshots?.forEach(([key, data]: any) => qc.setQueryData(key, data));
-    },
-    onSettled: (_data, _err, { course_id }) => {
-      qc.invalidateQueries({ queryKey: ["learning_notes", course_id] });
+    onSuccess: async (_, { id, course_id }) => {
+      await removeConfirmedRow(qc, ["learning_notes", course_id], id);
     },
   });
   if (isDemo) {
@@ -1033,9 +1008,7 @@ export function useProjects(enabled = true) {
   const supa = useQuery({
     queryKey: ["projects"],
     queryFn: async () => {
-      const { data, error } = await supabase.from("projects").select("*").order("created_at", { ascending: false });
-      if (error) throw error;
-      return data as any[];
+      return readRecordList(supabase.from("projects").select("*").order("created_at", { ascending: false }));
     },
     enabled: !isDemo && enabled,
   });
@@ -1115,13 +1088,11 @@ export function useProjectTasks(projectId?: string) {
   const supa = useQuery({
     queryKey: ["project_tasks", projectId],
     queryFn: async () => {
-      const { data, error } = await supabase
+      return readRecordList(supabase
         .from("project_tasks")
         .select("*")
         .eq("project_id", projectId)
-        .order("sort_order", { ascending: true });
-      if (error) throw error;
-      return data as any[];
+        .order("sort_order", { ascending: true }));
     },
     enabled: !!projectId && !isDemo,
   });
@@ -1168,19 +1139,9 @@ export function useUpdateProjectTask() {
       return data;
     },
     onMutate: async ({ id, project_id, ...updates }) => {
-      await qc.cancelQueries({ queryKey: ["project_tasks", project_id] });
-      const queries = qc.getQueriesData<any[]>({ queryKey: ["project_tasks", project_id] });
-      const snapshots = queries.map(([key, data]) => [key, data] as const);
-      queries.forEach(([key, data]) => {
-        if (Array.isArray(data)) {
-          qc.setQueryData(key, data.map((item: any) => item.id === id ? { ...item, ...updates } : item));
-        }
-      });
-      return { snapshots };
+      return patchTaskFields(qc,id,updates,project_id);
     },
-    onError: (_err, { project_id }, context) => {
-      context?.snapshots?.forEach(([key, data]: any) => qc.setQueryData(key, data));
-    },
+    onError: (_error, _variables, restore) => restore?.(),
     onSettled: (_data, _err, { project_id }) => {
       qc.invalidateQueries({ queryKey: ["project_tasks", project_id] });
       qc.invalidateQueries({ queryKey: ["projects"] });
@@ -1200,27 +1161,13 @@ export function useDeleteProjectTask() {
   const { isDemo, deleteRecord } = useDemoMode();
   const qc = useQueryClient();
   const supa = useMutation({
-    mutationFn: async ({ id, project_id }: { id: string; project_id: string }) => {
-      const { error } = await supabase.from("project_tasks").delete().eq("id", id);
-      if (error) throw error;
+    networkMode: "always",
+    mutationFn: async ({ id }: { id: string; project_id: string }) => {
+      await deleteRecordById("project_tasks", id);
     },
-    onMutate: async ({ id, project_id }) => {
-      await qc.cancelQueries({ queryKey: ["project_tasks", project_id] });
-      const queries = qc.getQueriesData<any[]>({ queryKey: ["project_tasks", project_id] });
-      const snapshots = queries.map(([key, data]) => [key, data] as const);
-      queries.forEach(([key, data]) => {
-        if (Array.isArray(data)) {
-          qc.setQueryData(key, data.filter((item: any) => item.id !== id));
-        }
-      });
-      return { snapshots };
-    },
-    onError: (_err, { project_id }, context) => {
-      context?.snapshots?.forEach(([key, data]: any) => qc.setQueryData(key, data));
-    },
-    onSettled: (_data, _err, { project_id }) => {
-      qc.invalidateQueries({ queryKey: ["project_tasks", project_id] });
-      qc.invalidateQueries({ queryKey: ["projects"] });
+    onSuccess: async (_, { id, project_id }) => {
+      await removeConfirmedRow(qc, ["project_tasks", project_id], id);
+      void qc.invalidateQueries({ queryKey: ["projects"] });
     },
   });
   if (isDemo) {
@@ -1255,22 +1202,19 @@ export function useToggleHabitLog() {
   const { isDemo, demoData, addRecord, deleteRecord } = useDemoMode();
   const qc = useQueryClient();
   const supa = useMutation({
-    mutationFn: async ({ taskId, projectId, logDate }: { taskId: string; projectId: string; logDate: string }) => {
-      const { data: existing } = await supabase
-        .from("habit_logs")
-        .select("id")
-        .eq("task_id", taskId)
-        .eq("log_date", logDate)
-        .single();
-      if (existing) {
-        const { error } = await supabase.from("habit_logs").delete().eq("id", existing.id);
-        if (error) throw error;
-        return { completed: false };
-      } else {
-        const { error } = await supabase.from("habit_logs").insert({ task_id: taskId, log_date: logDate });
-        if (error) throw error;
-        return { completed: true };
+    networkMode: "always",
+    mutationFn: async ({ taskId, logDate, desired }: { taskId: string; projectId: string; logDate: string; desired?: boolean }) => {
+      const table = supabase.from("habit_logs");
+      const read = await table.select("id").eq("task_id", taskId).eq("log_date", logDate).maybeSingle();
+      if (read.error) throw read.error;
+      const completed = desired ?? !read.data;
+      if (completed !== Boolean(read.data)) {
+        const result = completed
+          ? await table.upsert({ task_id: taskId, log_date: logDate }, { onConflict: "task_id,log_date", ignoreDuplicates: true })
+          : await table.delete().eq("id", read.data!.id);
+        if (result.error) throw result.error;
       }
+      return { completed };
     },
     onSuccess: (_data, { taskId, projectId }) => {
       qc.invalidateQueries({ queryKey: ["habit_logs", taskId] });
@@ -1437,21 +1381,19 @@ export const userPointsHooks = useCrudHooks("user_points", "user_points");
 
 export function useTodayTasks() {
   const { isDemo, demoData } = useDemoMode();
-  const { data: settings } = useSettings();
-  const offsetHours = settings?.day_start_hour || 0;
+  const settingsQuery = useSettings();
+  const offsetHours = settingsQuery.data?.day_start_hour || 0;
   const today = getLocalDateString(new Date(), offsetHours);
   const supa = useQuery({
     queryKey: ["daily_tasks", "today", today],
     queryFn: async () => {
-      const { data, error } = await supabase
+      return readRecordList(supabase
         .from("daily_tasks")
-        .select("*, todos(title, detail, importance, category, estimated_minutes, is_completed, is_archived, parent_id)")
+        .select("*, todos(title, detail, importance, category, estimated_minutes, is_completed, is_archived, parent_id, kind)")
         .eq("task_date", today)
-        .order("created_at", { ascending: true });
-      if (error) throw error;
-      return data as any[];
+        .order("created_at", { ascending: true }));
     },
-    enabled: !isDemo,
+    enabled: !isDemo && !settingsQuery.isLoading,
   });
   if (isDemo) {
     const tasks = demoData.daily_tasks
@@ -1463,7 +1405,7 @@ export function useTodayTasks() {
       .sort((a: any, b: any) => a.created_at.localeCompare(b.created_at));
     return { data: tasks, isLoading: false, error: null } as any;
   }
-  return supa;
+  return { ...supa, isLoading: settingsQuery.isLoading || supa.isLoading };
 }
 
 export function usePastIncompleteDailyTasks() {
@@ -1611,8 +1553,8 @@ export function useMoveDailyTaskToToday() {
 export function useCompleteDailyTask() {
   const { isDemo, updateRecord } = useDemoMode();
   const queryClient = useQueryClient();
-  const { toast } = useToast();
   return useMutation({
+    networkMode: "always",
     mutationFn: async ({ id, is_completed, base_points, metadata }: { id: string; is_completed?: boolean; base_points?: number; metadata?: any }) => {
       if (isDemo) {
         const updates: any = { updated_at: new Date().toISOString() };
@@ -1644,29 +1586,43 @@ export function useCompleteDailyTask() {
       return data.data;
     },
     onMutate: async ({ id, is_completed, base_points, metadata }) => {
-      await queryClient.cancelQueries({ queryKey: ["daily_tasks"] });
-      const queries = queryClient.getQueriesData<any[]>({ queryKey: ["daily_tasks"] });
-      const snapshots = queries.map(([key, data]) => [key, data] as const);
-      const patch: any = {};
-      if (is_completed !== undefined) {
-        patch.is_completed = is_completed;
-        patch.completed_at = is_completed ? new Date().toISOString() : null;
+      await Promise.all(["daily_tasks", "todos"].map(key => queryClient.cancelQueries({ queryKey: [key] })));
+      const lists = queryClient.getQueriesData<any[]>({ queryKey: ["daily_tasks"] });
+      const source = lists.flatMap(([, rows]) => Array.isArray(rows) ? rows : []).find(row => row.id === id);
+      const motherId = is_completed !== undefined && source?.todos?.kind === "once" ? source.todo_id : undefined;
+      const fields = {
+        ...(is_completed === undefined ? {} : { is_completed, completed_at: is_completed ? new Date().toISOString() : null }),
+        ...(base_points === undefined ? {} : { base_points }),
+        ...(metadata === undefined ? {} : { metadata }),
+      };
+      const undo: Array<() => void> = [];
+      for (const [key, rows] of [...lists, ...queryClient.getQueriesData<any[]>({ queryKey: ["todos"] })]) {
+        if (!Array.isArray(rows)) continue;
+        const updated = rows.map(row => {
+          const daily = key[0] === "daily_tasks";
+          const linked = motherId && (daily ? row.todo_id : row.id) === motherId;
+          if (!(daily && row.id === id) && !linked) return row;
+          const patch: Record<string, unknown> = daily && row.id === id ? { ...fields } : { is_completed };
+          if (linked && daily && row.todos) patch.todos = { ...row.todos, is_completed };
+          const next = { ...row, ...patch };
+          undo.push(() => queryClient.setQueryData<any[]>(key, current => current?.map(item => {
+            if (item.id !== row.id) return item;
+            const restored = { ...item };
+            for (const name of Object.keys(patch)) {
+              if (name === "todos" && item.todos?.is_completed === is_completed) restored.todos = { ...item.todos, is_completed: row.todos.is_completed };
+              else if (item[name] === next[name]) restored[name] = row[name];
+            }
+            return restored;
+          })));
+          return next;
+        });
+        if (updated.some((row, i) => row !== rows[i])) queryClient.setQueryData(key, updated);
       }
-      if (base_points !== undefined) patch.base_points = base_points;
-      if (metadata !== undefined) patch.metadata = metadata;
-      queries.forEach(([key, data]) => {
-        if (Array.isArray(data)) {
-          queryClient.setQueryData(
-            key,
-            data.map((item: any) => (item.id === id ? { ...item, ...patch } : item))
-          );
-        }
-      });
-      return { snapshots };
+      return { undo };
     },
     onError: (_err, _vars, context) => {
-      context?.snapshots?.forEach(([key, data]: any) => queryClient.setQueryData(key, data));
-      toast({title:"更新失败",description:getErrorMessage(_err),variant:"destructive"});
+      context?.undo.forEach(restore => restore());
+
     },
     // Align with todos: settle in background; do not refetch user_points on every toggle
     onSettled: () => {

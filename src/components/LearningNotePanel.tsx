@@ -1,3 +1,5 @@
+import { readTextAnswer } from "@/lib/aiTextStream";
+import { getErrorMessage } from "@/lib/errorMessage";
 import { Heading, Paragraph } from "@/components/ui/typography";
 import { StudyMarkdown } from "@/components/preparation/StudyMarkdown";
 import { moduleFigure } from "@/components/concepts/catalog";
@@ -128,6 +130,8 @@ export function LearningNotePanel({ ref, course, notes, onCreateNote, onSaveNote
   const [selectedNoteId, setSelectedNoteId] = useState<string | undefined>(() => notes[0]?.id);
   const [noteSwitchDir, setNoteSwitchDir] = useState<-1 | 0 | 1>(0);
   const [draftNoteId, setDraftNoteId] = useState<string | undefined>(() => notes[0]?.id);
+  const draftIdRef = useRef(draftNoteId);
+  draftIdRef.current = draftNoteId;
   const [activeTab, setActiveTab] = useState<"preview" | "edit">("preview");
   const previewTitleRef = useRef<HTMLHeadingElement>(null);
   const editTitleRef = useRef<HTMLInputElement>(null);
@@ -163,6 +167,9 @@ export function LearningNotePanel({ ref, course, notes, onCreateNote, onSaveNote
   const [polishStyle, setPolishStyle] = useState<"academic" | "accessible" | "concise" | "elaborate">("academic");
   const [customPrompt, setCustomPrompt] = useState("");
   const [isGenerating, setIsGenerating] = useState(false);
+  const aiRequest = useRef<AbortController | null>(null);
+  const [aiPartial, setAiPartial] = useState("");
+  const [aiFailure, setAiFailure] = useState("");
   const [generatedResult, setGeneratedResult] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
 
@@ -186,6 +193,9 @@ export function LearningNotePanel({ ref, course, notes, onCreateNote, onSaveNote
   const pendingSavesRef = useRef(0);
   const saveQueueRef = useRef<Promise<void>>(Promise.resolve());
   const confirmDeleteTimer = useRef<number | null>(null);
+  const deletingId = useRef<string | null>(null);
+  const [busyDelete, setBusyDelete] = useState<string | null>(null);
+  const [deleteFailure, setDeleteFailure] = useState<{ id: string; reason: string } | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
   useEffect(() => {
@@ -231,7 +241,7 @@ export function LearningNotePanel({ ref, course, notes, onCreateNote, onSaveNote
     override?: Partial<typeof form>,
   ) => {
     const note = selectedNoteRef.current;
-    if (!note) return;
+    if (!note || deletingId.current === note.id) return;
     const next = { ...formRef.current, ...override };
     pendingSavesRef.current += 1;
     savingRef.current = true;
@@ -393,18 +403,33 @@ export function LearningNotePanel({ ref, course, notes, onCreateNote, onSaveNote
   };
 
   const handleDelete = async () => {
-    if (!selectedNote) return;
-    await onDeleteNote({ id: selectedNote.id, course_id: course.id });
-    const remaining = notes.filter((note) => note.id !== selectedNote.id);
-    setSelectedNoteId(remaining[0]?.id);
-    setDraftNoteId(remaining[0]?.id);
-    setIsDirty(false);
-    setActiveTab("preview");
+    if (!selectedNote || deletingId.current) return;
+    const id = selectedNote.id;
+    deletingId.current = id;
+    setBusyDelete(id);
+    setDeleteFailure(null);
+    try {
+      await saveQueueRef.current;
+      await onDeleteNote({ id, course_id: course.id });
+      if (draftIdRef.current && draftIdRef.current !== id) return;
+      const remaining = notes.filter(note => note.id !== id);
+      setSelectedNoteId(remaining[0]?.id);
+      setDraftNoteId(remaining[0]?.id);
+      setIsDirty(false);
+      setActiveTab("preview");
+    } catch (error) {
+      setDeleteFailure({ id, reason: getErrorMessage(error) });
+    } finally {
+      deletingId.current = null;
+      setBusyDelete(null);
+    }
   };
 
   // 删除需两次点击确认：第一次进入待确认状态，3 秒内再次点击才执行删除
+  const deleteFailed = !!selectedNote && deleteFailure?.id === selectedNote.id;
   const requestDelete = () => {
-    if (!confirmDelete) {
+    if (deletingId.current) return;
+    if (!confirmDelete && !deleteFailed) {
       setConfirmDelete(true);
       clearConfirmDeleteTimer();
       confirmDeleteTimer.current = window.setTimeout(() => setConfirmDelete(false), 3000);
@@ -447,6 +472,14 @@ export function LearningNotePanel({ ref, course, notes, onCreateNote, onSaveNote
     };
   }, [confirmDelete]);
 
+  useEffect(() => {
+    setIsGenerating(false);
+    setAiPartial("");
+    setAiFailure("");
+    setGeneratedResult(null);
+    return () => { aiRequest.current?.abort(); aiRequest.current = null; };
+  }, [selectedNote?.id,isAiDialogOpen,aiToolMode]);
+
   const handleOpenAiDialog = (mode: "polish" | "format" = "polish") => {
     setAiToolMode(mode);
     setGeneratedResult(null);
@@ -463,8 +496,12 @@ export function LearningNotePanel({ ref, course, notes, onCreateNote, onSaveNote
       });
       return;
     }
+    if (aiRequest.current) return;
+    const controller = new AbortController();
+    aiRequest.current = controller;
+    setAiPartial("");
+    setAiFailure("");
     setIsGenerating(true);
-    setGeneratedResult(null);
 
     try {
       let systemInstruction = "";
@@ -479,7 +516,9 @@ export function LearningNotePanel({ ref, course, notes, onCreateNote, onSaveNote
       }
 
       const { data, error } = await supabase.functions.invoke("ai-chat", {
+        signal:controller.signal,
         body: {
+          stream:true,
           messages: [
             { role: "system", content: systemInstruction },
             { role: "user", content: form.content },
@@ -489,27 +528,18 @@ export function LearningNotePanel({ ref, course, notes, onCreateNote, onSaveNote
       });
 
       const errText = await messageFromAiInvoke(data, error);
-      if (errText) {
-        toast({ title: t("AI 优化失败", "AI Optimization Failed"), description: errText, variant: "destructive" });
-        return;
-      }
-
-      const content = noteTextFromAiChat(data);
-      if (!content) {
-        toast({
-          title: t("AI 优化失败", "AI Optimization Failed"),
-          description: t("没有收到可用的文本结果，请重试。", "No usable text was returned. Please try again."),
-          variant: "destructive",
-        });
-        return;
-      }
-
+      if (errText) throw new Error(errText);
+      const answer = await readTextAnswer(data,text => { if (aiRequest.current === controller) setAiPartial(text); });
+      if (aiRequest.current !== controller || controller.signal.aborted) return;
+      const content = noteTextFromAiChat(answer);
+      if (!content) throw new Error(t("没有收到可用的文本结果，请重试。", "No usable text was returned. Try again."));
+      setAiPartial("");
       setGeneratedResult(content);
       toast({ title: t("AI 优化成功", "AI Optimization Complete") });
     } catch (error: unknown) {
-      toast({ title: t("调用异常", "Invocation error"), description: error instanceof Error ? error.message : String(error), variant: "destructive" });
+      if (aiRequest.current === controller) setAiFailure(controller.signal.aborted ? t("已停止生成","Generation stopped") : error instanceof Error ? error.message : String(error));
     } finally {
-      setIsGenerating(false);
+      if (aiRequest.current === controller) { aiRequest.current=null; setIsGenerating(false); }
     }
   };
 
@@ -545,7 +575,7 @@ export function LearningNotePanel({ ref, course, notes, onCreateNote, onSaveNote
       aria-label={zenMode ? t("专注学习工作区", "Focused learning workspace") : undefined}
       onKeyDown={trapTabFocus}
     >
-      <div className="learning-note-panel__header border-b border-border bg-card px-4 py-3">
+      <div data-search-id={course.id} className="learning-note-panel__header border-b border-border bg-card px-4 py-3">
         <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
           <div className="min-w-0">
             <div className="flex items-center gap-2">
@@ -619,7 +649,7 @@ export function LearningNotePanel({ ref, course, notes, onCreateNote, onSaveNote
                       aria-hidden="true"
                       layoutId="learning-note-selected"
                       className="pointer-events-none absolute inset-0 z-0 rounded-[inherit] bg-muted"
-                      transition={reduced ? { duration: 0 } : motionTokens.spring.responsive}
+                      transition={reduced ? { duration: 0 } : motionTokens.transition.indicator}
                     />
                   )}
                   <span className="relative z-10 block text-sm font-medium text-foreground truncate">{note.title}</span>
@@ -692,23 +722,26 @@ export function LearningNotePanel({ ref, course, notes, onCreateNote, onSaveNote
                   <Button
                     variant="outline"
                     size="sm"
+                    aria-busy={!!busyDelete}
+                    aria-disabled={!!busyDelete}
                     data-delete-confirm
                     onClick={requestDelete}
-                    aria-label={confirmDelete ? t("再次点击确认删除", "Click again to confirm delete") : t("删除笔记", "Delete note")}
+                    aria-label={deleteFailed ? t("重试删除", "Retry delete") : confirmDelete ? t("再次点击确认删除", "Click again to confirm delete") : t("删除笔记", "Delete note")}
                     title={confirmDelete ? t("再次点击确认删除", "Click again to confirm delete") : t("删除笔记", "Delete note")}
-                    className={`h-8 w-8 p-0 ${
+                    className={`h-8 ${deleteFailed ? "px-2 text-destructive" : "w-8 p-0"} ${
                       confirmDelete
                         ? "border-destructive/40 bg-destructive/10 text-destructive hover:bg-destructive/20 hover:text-destructive"
                         : "border-border text-muted-foreground hover:bg-muted hover:text-destructive"
                     }`}
                   >
-                    <Trash2 className="h-4 w-4" />
+                    {deleteFailed ? t("重试", "Retry") : <Trash2 className="h-4 w-4" />}
                   </Button>
                 </div>
               </div>
 
+              {deleteFailed && <p role="alert" className="text-sm text-destructive">{t("删除失败", "Delete failed")} · {deleteFailure?.reason}</p>}
               {activeTab === "preview" && (
-                <div key={`preview:${selectedNote?.id ?? "draft"}`} className={`mt-0 min-h-0 flex-1 ${noteSwitchDir > 0 ? "continuity-slide-up" : noteSwitchDir < 0 ? "continuity-slide-down" : "continuity-slide-left"}`}>
+                <div data-search-id={selectedNote?.id} key={`preview:${selectedNote?.id ?? "draft"}`} className={`mt-0 min-h-0 flex-1 ${noteSwitchDir > 0 ? "continuity-slide-up" : noteSwitchDir < 0 ? "continuity-slide-down" : "continuity-slide-left"}`}>
                   <div className="h-full min-h-[360px] overflow-y-auto [scrollbar-gutter:stable] rounded-2xl border border-border bg-card p-6">
                   <div className="mb-6 border-b border-border pb-4 flex items-start justify-between gap-4">
                     <div>
@@ -885,6 +918,11 @@ export function LearningNotePanel({ ref, course, notes, onCreateNote, onSaveNote
             )}
 
             {/* Generate Action Button */}
+            {(isGenerating || aiPartial || aiFailure) && <div className="min-h-24 space-y-2 rounded-xl border p-3">
+              <p role="status" className="text-xs text-muted-foreground">{aiFailure || t("正在生成候选稿", "Writing a draft")}</p>
+              <p className="whitespace-pre-wrap text-sm">{aiPartial}</p>
+              {isGenerating && <Button variant="ghost" size="sm" onClick={()=>aiRequest.current?.abort()}>{t("停止","Stop")}</Button>}
+            </div>}
             {!generatedResult && (
               <div className="pt-2 flex justify-end">
                 <Button
@@ -961,7 +999,7 @@ export function LearningNotePanel({ ref, course, notes, onCreateNote, onSaveNote
                   </Button>
                   <Button
                     type="button"
-                    onClick={handleApplyAiResult}
+                    disabled={isGenerating} onClick={handleApplyAiResult}
                     className="text-xs h-9 px-4"
                   >
                     <Check className="h-4 w-4 mr-1.5" />

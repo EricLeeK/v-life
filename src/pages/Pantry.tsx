@@ -1,3 +1,4 @@
+import { RecordDeleteButton } from "@/components/RecordDeleteButton";
 import { Heading } from "@/components/ui/typography";
 import { moduleFigure } from "@/components/concepts/catalog";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -193,7 +194,31 @@ export default function PantryPage() {
         </div>
 
         {grouped.size === 0 ? (
-          <CollectionFeedback loading={isLoading} error={error} retry={refetch}>
+          <CollectionFeedback
+            loading={isLoading}
+            error={error}
+            retry={refetch}
+            skeleton={
+              <div className="space-y-6 animate-pulse" aria-hidden="true">
+                {[3, 2].map((rows, groupIdx) => (
+                  <div key={groupIdx} className="space-y-2">
+                    <div className="h-4 w-16 rounded bg-muted" />
+                    <div className="divide-y divide-border/60 rounded-lg border border-border/50 bg-card">
+                      {Array.from({ length: rows }, (_, rowIdx) => (
+                        <div key={rowIdx} className="flex items-center justify-between gap-4 px-4 py-3.5">
+                          <div className="flex items-center gap-3 min-w-0 flex-1">
+                            <div className="h-3.5 rounded bg-muted" style={{ width: `${38 + ((groupIdx + rowIdx) % 3) * 14}%` }} />
+                            <div className="h-3 w-12 rounded bg-muted/70" />
+                          </div>
+                          <div className="h-3 w-20 shrink-0 rounded bg-muted/70" />
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            }
+          >
             <EmptyState figure={moduleFigure.pantry}
               title={items.length === 0 ? t("买菜回来，顺手记一笔", "Make room for something fresh") : t("没有符合条件的食材。", "Nothing matches.")}
               hint={items.length === 0 ? t("记下食材和保质期，下次打开就知道先吃什么。", "Add what you bought and its expiry date, so you know what to eat first.") : t("试试其他关键词，或查看全部食材。", "Try another keyword or view all pantry items.")}
@@ -212,7 +237,7 @@ export default function PantryPage() {
                       const status = getStatus(item.expiry_date, today);
                       const note = expiryNote(status, lang);
                       return (
-                        <li key={item.id} data-flip-id={item.id} data-continuity-origin style={{ "--i": i } as CSSProperties} className="row-item enter-up">
+                        <li key={item.id} data-search-id={item.id} data-flip-id={item.id} data-continuity-origin style={{ "--i": i } as CSSProperties} className="row-item enter-up">
                           <div className="row-main">
                             <span className="row-title truncate">{item.name}</span>
                             {item.quantity && <span className="row-meta">{item.quantity}</span>}
@@ -227,7 +252,7 @@ export default function PantryPage() {
                           </div>
                           <div className="row-actions">
                             <Button variant="ghost" size="icon" aria-label={t("编辑食材", "Edit item")} className="h-8 w-8" onClick={() => openEdit(item)}><Edit2 className="h-3.5 w-3.5" /></Button>
-                            <Button variant="ghost" size="icon" aria-label={t("删除食材", "Delete item")} className="h-8 w-8" onClick={() => deleteMutation.mutate(item.id)}><Trash2 className="h-3.5 w-3.5" /></Button>
+                            <RecordDeleteButton label={t("删除食材", "Delete item")} className="h-8 w-8" onDelete={() => deleteMutation.mutateAsync(item.id)}><Trash2 className="h-3.5 w-3.5" /></RecordDeleteButton>
                           </div>
                         </li>
                       );

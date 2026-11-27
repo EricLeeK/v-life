@@ -39,3 +39,18 @@ it('rolls back the checkbox when the atomic completion fails',async()=>{
  expect(client.getQueryData(['daily_tasks','today'])).toEqual([{id:'daily',is_completed:false}]);
  client.clear();
 });
+
+it('updates a one-off source task immediately and preserves unrelated edits on rollback', async () => {
+ const { result, client } = mount(() => useCompleteDailyTask());
+ const key = ['todos', undefined];
+ client.setQueryData(['daily_tasks','today'], [{ id:'daily', todo_id:'a', is_completed:false, todos:{kind:'once',is_completed:false} }]);
+ client.setQueryData(key, [{id:'a',is_completed:false},{id:'b',title:'old'}]);
+ let fail!: (reason: Error) => void;
+ rpc.mockImplementation(() => new Promise((_resolve,reject) => { fail=reject; }));
+ const pending = result.current.mutateAsync({id:'daily',is_completed:true}).catch(() => undefined);
+ await waitFor(() => expect(client.getQueryData(key)).toEqual([{id:'a',is_completed:true},{id:'b',title:'old'}]));
+ client.setQueryData(key, [{id:'a',is_completed:true},{id:'b',title:'new'}]);
+ await act(async () => { fail(new Error('offline')); await pending; });
+ expect(client.getQueryData(key)).toEqual([{id:'a',is_completed:false},{id:'b',title:'new'}]);
+ client.clear();
+});

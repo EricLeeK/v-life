@@ -1,5 +1,6 @@
 import { Heading, Paragraph } from "@/components/ui/typography";
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type Context, type ReactNode, type RefObject } from "react";
+import { SearchFocus } from "./SearchFocus";
 import { Outlet, useLocation } from "react-router-dom";
 import { Suspense } from "react";
 import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
@@ -10,7 +11,7 @@ import { useDemoMode } from "@/contexts/DemoModeContext";
 import { useLang } from "@/contexts/LanguageContext";
 import { AppCommandPalette } from "@/components/arc/AppCommandPalette";
 import { RouteLoadBoundary } from "@/components/RouteLoadBoundary";
-import { RouteSkeleton, isFullBleedPath, routeSkeletonSpec } from "@/components/routeSkeletons";
+import { isFullBleedPath, routeSkeletonSpec } from "@/components/routeSkeletons";
 import { cn } from "@/lib/utils";
 import { HairlineFigure, type HairlineName } from "@/components/concepts/HairlineFigure";
 import { installContinuityOriginTracker, prefersReducedMotionNow, useSharedElement } from "@/lib/continuity";
@@ -207,11 +208,11 @@ function AppChrome({
 }
 
 function ShellOutlet() {
-  const { pathname } = useLocation();
+  const { pathname, key, search } = useLocation();
   return (
     <RouteLoadBoundary key={pathname}>
-      <Suspense fallback={<RouteSkeleton pathname={pathname} />}>
-        <Outlet />
+      <Suspense fallback={null}>
+        <SearchFocus key={new URLSearchParams(search).has("focus") ? key : pathname}><Outlet /></SearchFocus>
       </Suspense>
     </RouteLoadBoundary>
   );
@@ -241,7 +242,7 @@ export function AppShell({ pending = false }: { pending?: boolean }) {
   return (
     <AppShellContext.Provider value={shell}>
       <AppChrome title={title} showPageHeader={showPageHeader} fullBleed={fullBleed} barAsHeading={pageFullBleed} mainRef={mainRef}>
-        {pending ? <RouteSkeleton pathname={pathname} /> : <ShellOutlet />}
+        {pending ? null : <ShellOutlet />}
       </AppChrome>
     </AppShellContext.Provider>
   );
