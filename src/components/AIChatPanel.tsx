@@ -12,6 +12,7 @@ import { AnimatePresence } from "motion/react";
 import {
   prefersReducedMotionNow,
   recordOriginElement,
+  useShellStepBack,
 } from "@/lib/continuity";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
@@ -25,6 +26,7 @@ import {
   PILL_EDGE_MS,
   PILL_SPRING_MS,
   pillSpringProgress,
+  type HaloOrigin,
 } from "@/lib/shockwaveHalo";
 import { format } from "date-fns";
 import { getLocalDateString, useSettings, useAddToToday } from "@/hooks/useData";
@@ -346,9 +348,10 @@ function UndoBatch({ records, onFinish, visible }: {
   );
 }
 
-export function AIChatPanel({ initialOpen = false, showLauncher = true, requestedSession, requestKey }: { initialOpen?: boolean; showLauncher?: boolean; requestedSession?: string | null; requestKey?: string }) {
+export function AIChatPanel({ initialOpen = false, initialOrigin, showLauncher = true, requestedSession, requestKey }: { initialOpen?: boolean; initialOrigin?: HaloOrigin; showLauncher?: boolean; requestedSession?: string | null; requestKey?: string }) {
   const { user } = useAuth();
   const [isOpen, setIsOpen] = useState(initialOpen);
+  useShellStepBack(isOpen);
   const [messages, setMessages] = useState<Message[]>([]);
   const [hiddenMessages, setHiddenMessages] = useState<Set<string>>(() => new Set());
   const [pendingReply, setPendingReply] = useState(false);
@@ -378,6 +381,9 @@ export function AIChatPanel({ initialOpen = false, showLauncher = true, requeste
   const cardOpenRef = useRef<HTMLDivElement>(null);
   const pillAnimRafRef = useRef<number>(0);
   const [haloTriggerId, setHaloTriggerId] = useState(0);
+  const [haloOrigin, setHaloOrigin] = useState<HaloOrigin>(initialOrigin ?? { kind: "bottom" });
+  const haloOriginRef = useRef<HaloOrigin>(haloOrigin);
+  haloOriginRef.current = haloOrigin;
   const [blurSettled, setBlurSettled] = useState(initialOpen);
   const [stageRevealed, setStageRevealed] = useState(initialOpen);
   const operationInFlightRef = useRef(false);
@@ -387,8 +393,10 @@ export function AIChatPanel({ initialOpen = false, showLauncher = true, requeste
   const historyLoadInFlightRef = useRef(false);
   const conversationSessionRef = useRef<string | null>(null);
 
-  const openPanel = useCallback((trigger?: HTMLElement | null) => {
+  const openPanel = useCallback((trigger?: HTMLElement | null, origin: HaloOrigin = { kind: "bottom" }) => {
     if (trigger) recordOriginElement(trigger);
+    setHaloOrigin(origin);
+    haloOriginRef.current = origin;
     setIsOpen((prev) => {
       if (prev) return prev;
       setBlurSettled(false);
@@ -410,7 +418,14 @@ export function AIChatPanel({ initialOpen = false, showLauncher = true, requeste
   }, [showLauncher]);
 
   useEffect(() => {
-    const handler = () => openPanel(typeof document !== "undefined" ? document.querySelector<HTMLElement>("[data-ai-chat-origin]") : null);
+    const handler = (event: Event) => {
+      const detail = (event as CustomEvent<{ origin?: HaloOrigin }>).detail;
+      const origin: HaloOrigin = detail?.origin ?? { kind: "bottom" };
+      openPanel(
+        typeof document !== "undefined" ? document.querySelector<HTMLElement>("[data-ai-chat-origin]") : null,
+        origin,
+      );
+    };
     window.addEventListener("open-ai-chat", handler);
     return () => window.removeEventListener("open-ai-chat", handler);
   }, [openPanel]);
@@ -1221,12 +1236,18 @@ export function AIChatPanel({ initialOpen = false, showLauncher = true, requeste
     const minSx = 300 / targetW;
     const minSy = 44 / 100;
     const t0 = performance.now();
+    const isPointOrigin = haloOriginRef.current.kind === "point";
     let haloFired = false;
+
+    if (isPointOrigin) {
+      haloFired = true;
+      setHaloTriggerId((n) => n + 1);
+    }
 
     const animateOpen = (now: number) => {
       const elapsed = now - t0;
 
-      if (elapsed < PILL_DIP_MS) {
+      if (!isPointOrigin && elapsed < PILL_DIP_MS) {
         const k = elapsed / PILL_DIP_MS;
         const dip = 1 - 0.03 * Math.sin(k * Math.PI * 0.5);
         if (shell) {
@@ -1237,7 +1258,7 @@ export function AIChatPanel({ initialOpen = false, showLauncher = true, requeste
         return;
       }
 
-      const se = elapsed - PILL_DIP_MS;
+      const se = isPointOrigin ? elapsed : elapsed - PILL_DIP_MS;
       if (!haloFired && se >= HALO_OPEN_DELAY_MS) {
         haloFired = true;
         setHaloTriggerId((n) => n + 1);
@@ -1329,6 +1350,7 @@ export function AIChatPanel({ initialOpen = false, showLauncher = true, requeste
       {/* Fullscreen WebGL2 Shockwave Halo (hidden at rest, 0 GPU cost) */}
       <ShockwaveHaloOverlay
         triggerId={haloTriggerId}
+        origin={haloOrigin}
         palette="aurora"
         onWaveReveal={() => {
           setStageRevealed(true);

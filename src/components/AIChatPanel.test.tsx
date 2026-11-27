@@ -315,4 +315,11 @@ describe("AI chat interaction safety", () => {
     } finally { vi.useRealTimers(); }
   });
 
+  it("steps back the app shell while open and clears step-back when closed", () => {
+    renderChat();
+    expect(document.documentElement).toHaveAttribute("data-shell-stepback", "true");
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(document.documentElement).not.toHaveAttribute("data-shell-stepback");
+  });
+
 });

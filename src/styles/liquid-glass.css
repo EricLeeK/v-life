@@ -1,0 +1,224 @@
+/* Liquid glass material.
+   A surface opts in with four declarations on its glass layer:
+     background: var(--glass-bg); backdrop-filter: var(--glass-filter);
+     box-shadow: var(--glass-edge); color: var(--glass-ink);
+   The layer carries [data-glass]; the element that owns its state (ink, density) carries [data-glass-ink].
+   Registered tokens let a surface glide between states instead of jumping. */
+
+@property --glass-tint { syntax: "<color>"; inherits: true; initial-value: rgb(255 255 255); }
+@property --glass-thin { syntax: "<number>"; inherits: true; initial-value: 0.06; }
+@property --glass-dense { syntax: "<number>"; inherits: true; initial-value: 0.22; }
+@property --glass-density { syntax: "<number>"; inherits: true; initial-value: 0.5; }
+@property --glass-user-tint { syntax: "<number>"; inherits: true; initial-value: 1; }
+@property --glass-contrast-alpha { syntax: "<number>"; inherits: true; initial-value: 0; }
+@property --glass-hover { syntax: "<number>"; inherits: true; initial-value: 1; }
+@property --glass-blur { syntax: "<length>"; inherits: true; initial-value: 2px; }
+@property --glass-saturate { syntax: "<number>"; inherits: true; initial-value: 1.8; }
+@property --glass-saturate-kept { syntax: "<number>"; inherits: true; initial-value: 1; }
+@property --glass-brightness { syntax: "<number>"; inherits: true; initial-value: 1.06; }
+@property --glass-light { syntax: "<number>"; inherits: true; initial-value: 1; }
+@property --glass-outline-alpha { syntax: "<number>"; inherits: true; initial-value: 0.06; }
+@property --glass-shadow-alpha { syntax: "<number>"; inherits: true; initial-value: 0.08; }
+@property --glass-ink { syntax: "<color>"; inherits: true; initial-value: rgb(0 0 0 / 0.86); }
+@property --glass-ink-2 { syntax: "<color>"; inherits: true; initial-value: rgb(60 60 67 / 0.7); }
+
+/* Light glass, dark ink: the default. */
+:root {
+  --glass-tint: rgb(255 255 255);
+  --glass-thin: 0.06;
+  --glass-dense: 0.22;
+  --glass-saturate: 1.8;
+  --glass-brightness: 1.06;
+  --glass-light: 1;
+  --glass-outline-alpha: 0.06;
+  --glass-shadow-alpha: 0.08;
+  --glass-ink: rgb(0 0 0 / 0.86);
+  --glass-ink-2: rgb(60 60 67 / 0.7);
+  /* Only for ink outside the glass layer's stacking context: Chromium treats the isolated group a
+     blend mode creates as a backdrop root, and the glass inside it then sees nothing behind. */
+  --glass-icon: black;
+  --glass-icon-filter: brightness(0);
+  --glass-icon-opacity: .86;
+  --glass-ink-blend: multiply;
+  --glass-row-hover: rgb(255 255 255 / 0.42);
+  --glass-row-selected: rgb(255 255 255 / 0.76);
+  --glass-row-stroke: inset 0 0 0 0.5px rgb(255 255 255 / 0.9);
+  --glass-danger: hsl(0 72% 42%);
+  --glass-user-tint: var(--glass-user-tint-light, 1);
+  --glass-transition:
+    --glass-tint var(--duration-md) var(--ease-out-strong), --glass-contrast-alpha var(--duration-md) var(--ease-out-strong),
+    --glass-thin var(--duration-md) var(--ease-out-strong), --glass-dense var(--duration-md) var(--ease-out-strong),
+    --glass-density var(--duration-md) var(--ease-out-strong), --glass-user-tint var(--duration-md) var(--ease-out-strong),
+    --glass-saturate var(--duration-md) var(--ease-out-strong), --glass-saturate-kept var(--duration-md) var(--ease-out-strong),
+    --glass-brightness var(--duration-md) var(--ease-out-strong), --glass-light var(--duration-md) var(--ease-out-strong),
+    --glass-outline-alpha var(--duration-md) var(--ease-out-strong), --glass-shadow-alpha var(--duration-md) var(--ease-out-strong),
+    --glass-ink var(--duration-md) var(--ease-out-strong), --glass-ink-2 var(--duration-md) var(--ease-out-strong),
+    --glass-hover var(--duration-press) var(--ease-out);
+}
+
+/* Light mode over a dark area, light ink. */
+:root:not(.dark) [data-glass-ink="light"] {
+  --glass-tint: rgb(16 18 22);
+  --glass-thin: 0.1;
+  --glass-dense: 0.3;
+  --glass-saturate: 1.7;
+  --glass-brightness: 0.85;
+  --glass-light: 0.3;
+  --glass-outline-alpha: 0.28;
+  --glass-shadow-alpha: 0.12;
+}
+
+/* Dark mode: dims like a multiply with black; edge and inner light at a third. */
+.dark {
+  --glass-tint: rgb(20 20 24);
+  --glass-thin: 0.16;
+  --glass-dense: 0.38;
+  --glass-saturate: 1.6;
+  --glass-brightness: 0.8;
+  --glass-light: 0.33;
+  --glass-outline-alpha: 0.5;
+  --glass-shadow-alpha: 0.3;
+  --glass-user-tint: var(--glass-user-tint-dark, 1);
+}
+
+/* Light ink on dark glass, in either theme. */
+.dark,
+:root:not(.dark) [data-glass-ink="light"] {
+  --glass-ink: rgb(255 255 255 / 0.94);
+  --glass-ink-2: rgb(235 235 245 / 0.64);
+  --glass-icon: white;
+  --glass-icon-filter: brightness(0) invert(1);
+  --glass-icon-opacity: .94;
+  --glass-ink-blend: plus-lighter;
+  --glass-row-hover: rgb(255 255 255 / 0.14);
+  --glass-row-selected: rgb(255 255 255 / 0.26);
+  --glass-row-stroke: inset 0 0 0 0.5px rgb(255 255 255 / 0.22);
+  --glass-danger: rgb(255 138 126);
+}
+
+:where([data-glass-ink]) { transition: var(--glass-transition); }
+
+[data-glass] {
+  --glass-strength: min(1, var(--glass-user-tint));
+  --glass-alpha: min(1, calc(max(var(--glass-contrast-alpha), var(--glass-thin) + (var(--glass-dense) - var(--glass-thin)) * var(--glass-density)) * var(--glass-user-tint) * var(--glass-hover)));
+  --glass-bg: color-mix(in srgb,
+    color-mix(in srgb, var(--glass-tint), white calc((var(--glass-hover) - 1) * 100%))
+    calc(var(--glass-alpha) * 100%), transparent);
+  --glass-filter-base:
+    blur(var(--glass-blur))
+    saturate(calc(1 + (var(--glass-saturate) * var(--glass-saturate-kept) - 1) * var(--glass-strength)))
+    brightness(calc(1 + (var(--glass-brightness) - 1) * var(--glass-strength)));
+  --glass-filter: var(--glass-filter-base);
+  --glass-edge:
+    inset 1.5px 1.5px 1px -1px rgb(255 255 255 / calc(0.95 * var(--glass-light))),
+    inset -1.5px -1.5px 1px -1px rgb(255 255 255 / calc(0.55 * var(--glass-light))),
+    inset 0 0 0 0.5px rgb(255 255 255 / calc(0.3 * var(--glass-light))),
+    0 0 0 0.5px rgb(0 0 0 / var(--glass-outline-alpha)),
+    0 6px 24px rgb(0 0 0 / var(--glass-shadow-alpha));
+  /* Inner light, for a layer inside the surface. */
+  --glass-inner-light: radial-gradient(130% 110% at 0% 0%, rgb(255 255 255 / calc(0.3 * var(--glass-light) * var(--glass-strength))), transparent 55%);
+  --glass-inner-glow:
+    inset 0 3px 6px -3px rgb(255 255 255 / calc(0.5 * var(--glass-light))),
+    inset 3px 0 6px -3px rgb(255 255 255 / calc(0.3 * var(--glass-light))),
+    inset 0 -3px 6px -3px rgb(0 0 0 / calc(0.08 * var(--glass-light)));
+}
+
+/* The rim lens goes last so the color steps fold into one pass and the bend stays crisp. */
+[data-glass][data-glass-lens="on"] { --glass-filter: var(--glass-filter-base) var(--glass-lens); }
+
+/* Keep the closed palette out of focus order and accessibility while its rows settle at idle. */
+.command-palette-glass[hidden] { display: block; opacity: 0; clip-path: inset(50%); }
+.command-palette-glass[hidden] :is(input, button:not([role="option"])) { visibility: hidden; }
+.command-palette-scrim { visibility: hidden; opacity: 0; transition: opacity var(--duration-sm) var(--ease-out), visibility 0s var(--duration-sm); }
+.command-palette-glass:not([hidden]) + .command-palette-scrim { visibility: visible; opacity: 1; transition-delay: 0s; }
+.command-palette-trigger:has([aria-expanded="true"]) { opacity: 0; pointer-events: none; }
+
+/* Put the material on the moving dialog frame so it samples the page behind the entire list. */
+.arc-runtime.command-palette-glass {
+  --glass-density: 0.5;
+  --glass-blur: 12px;
+  border-radius: var(--radius-panel);
+  background: var(--glass-inner-light), var(--glass-bg);
+  -webkit-backdrop-filter: var(--glass-filter);
+  backdrop-filter: var(--glass-filter);
+  box-shadow: var(--glass-edge), var(--glass-inner-glow);
+  color: var(--glass-ink);
+  transition: var(--glass-transition);
+}
+
+/* The reveal marker lasts exactly as long as the expanding frame, including interrupted opens.
+   Keep its rim and tint in flight; sample the live backdrop once the frame has landed. */
+@media not (prefers-reduced-transparency: reduce) {
+  .command-palette-glass:has(> [data-continuity-reveal]) {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    background-color: color-mix(in srgb, var(--glass-bg), var(--glass-tint) calc(58% * var(--glass-strength)));
+  }
+}
+
+/* Supply Arc's existing palette, search field, keycaps and moving highlight with glass colors. */
+.command-palette-glass > div {
+  --surface: var(--glass-row-hover);
+  --surface-muted: color-mix(in srgb, var(--glass-row-hover) 50%, transparent);
+  --foreground: var(--glass-ink);
+  --text-muted: var(--glass-ink-2);
+  --border: color-mix(in srgb, var(--glass-ink) 16%, transparent);
+  --border-subtle: color-mix(in srgb, var(--glass-ink) 10%, transparent);
+  --accent-subtle: var(--glass-row-selected);
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+
+@media (forced-colors: none) {
+  :root:not(.dark) .command-palette-glass > div {
+    --text-muted: var(--text-secondary);
+  }
+}
+
+.command-palette-glass [role="listbox"] > span[aria-hidden] {
+  border-color: transparent;
+  box-shadow: var(--glass-row-stroke);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .command-palette-glass [role="listbox"]:has([aria-selected="true"]:hover) {
+    --accent-subtle: var(--glass-row-hover);
+  }
+}
+
+@media (hover: hover) {
+  [data-glass]:hover:not(:disabled) { --glass-hover: 1.14; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root { --glass-transition: none; }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  [data-glass],
+  [data-glass][data-glass-lens="on"] {
+    --glass-bg: var(--glass-tint);
+    --glass-filter-base: none;
+    --glass-filter: none;
+    --glass-inner-light: none;
+  }
+  [data-glass], [data-glass-ink] { --glass-ink-blend: normal; }
+}
+
+@media (forced-colors: active) {
+  .command-palette-glass [role="option"][aria-selected="true"] { border-color: Highlight; }
+  [data-glass],
+  [data-glass][data-glass-lens="on"] {
+    --glass-bg: Canvas;
+    --glass-filter-base: none;
+    --glass-filter: none;
+    --glass-edge: 0 0 0 1px CanvasText;
+    --glass-icon: ButtonText;
+    --glass-icon-filter: none;
+    --glass-icon-opacity: 1;
+    --glass-inner-light: none;
+    --glass-inner-glow: inset 0 0 0 transparent;
+  }
+  [data-glass-ink] { --glass-ink: CanvasText; --glass-ink-2: CanvasText; --glass-ink-blend: normal; }
+}

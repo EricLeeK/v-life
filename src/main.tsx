@@ -9,8 +9,11 @@ import "./styles/life-stage.css";
 import "./styles/controls.css";
 import "./styles/theme-chart.css";
 import "./styles/typography.css";
+import "./styles/liquid-glass.css";
+import { installGlassTint } from "./lib/liquidGlass";
 
 installQuietEscFocus();
+installGlassTint();
 installContinuityOriginTracker();
 const cleanupTextEnhancements = installTextEnhancements();
 import.meta.hot?.dispose(cleanupTextEnhancements);
