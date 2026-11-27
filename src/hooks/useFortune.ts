@@ -94,13 +94,13 @@ export interface FortuneReadingRow {
   created_at: string;
 }
 
-export function useFortuneReadings() {
+export function useFortuneReadings(focus?: string | null) {
   const { user } = useAuth();
   const { isDemo, designPreviewState } = useDemoMode();
   const qc = useQueryClient();
 
   return useQuery({
-    queryKey: ["fortune_readings"],
+    queryKey: focus && !isDemo ? ["fortune_readings",focus] : ["fortune_readings"],
     enabled: isDemo || Boolean(user),
     queryFn: async () => {
       if (isDemo) {
@@ -112,6 +112,11 @@ export function useFortuneReadings() {
         .order("created_at", { ascending: false })
         .limit(50);
       if (error) throw error;
+      if (focus && !data.some(row=>row.id === focus)) {
+        const target = await supabase.from("fortune_readings").select("*").eq("id", focus).maybeSingle();
+        if (target.error) throw target.error;
+        if (target.data) data.push(target.data);
+      }
       return data as FortuneReadingRow[];
     },
     initialData: isDemo ? createDesignFortuneReadings(designPreviewState) : undefined,

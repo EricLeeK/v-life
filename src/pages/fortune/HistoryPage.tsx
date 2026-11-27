@@ -1,3 +1,4 @@
+import { useSearchTarget } from "@/components/SearchFocus";
 import { Paragraph } from "@/components/ui/typography";
 import { EmptyState } from "@/components/ui/empty-state";
 import { CollectionFeedback } from "@/components/concepts/CollectionFeedback";
@@ -27,7 +28,7 @@ const TYPE_LABEL: Record<string, { zh: string; en: string }> = {
 
 export default function HistoryPage() {
   const { t, lang } = useLang();
-  const { data = [], isLoading, error, refetch } = useFortuneReadings();
+  const { data = [], isLoading, error, refetch } = useFortuneReadings(useSearchTarget().get("focus"));
   const del = useDeleteFortuneReading();
   const [active, setActive] = useState<FortuneReadingRow | null>(null);
 
@@ -55,7 +56,7 @@ export default function HistoryPage() {
             const label = TYPE_LABEL[row.type] || { zh: row.type, en: row.type };
             return (
               <button
-                key={row.id}
+                key={row.id} data-search-id={row.id}
                 type="button"
                 onClick={() => setActive(row)}
                 className="card-premium p-4 text-left"

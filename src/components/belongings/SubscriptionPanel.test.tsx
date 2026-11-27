@@ -166,4 +166,18 @@ describe("subscription workflows", () => {
     fireEvent.click(screen.getByRole("button", { name: "保存订阅" }));
     await waitFor(() => expect(api.save).toHaveBeenCalledWith(expect.objectContaining({ reminder_days: 3 })));
   });
+
+  it("orders subscription currencies as CNY, USD, JPY in Chinese and USD, JPY, CNY in English", () => {
+    render(<SubscriptionPanel />);
+    fireEvent.click(screen.getByRole("button", { name: "添加订阅" }));
+    fireEvent.click(screen.getByRole("combobox", { name: "币种" }));
+    expect(screen.getAllByRole("option").map((el) => el.textContent)).toEqual(["CNY", "USD", "JPY"]);
+
+    cleanup();
+    api.lang = "en";
+    render(<SubscriptionPanel />);
+    fireEvent.click(screen.getByRole("button", { name: "Add subscription" }));
+    fireEvent.click(screen.getByRole("combobox", { name: "Currency" }));
+    expect(screen.getAllByRole("option").map((el) => el.textContent)).toEqual(["USD", "JPY", "CNY"]);
+  });
 });

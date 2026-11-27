@@ -1,7 +1,8 @@
+import { useSearchTarget } from "@/components/SearchFocus";
 import { Heading, Paragraph } from "@/components/ui/typography";
 import { moduleFigure } from "@/components/concepts/catalog";
 import { EmptyState } from "@/components/ui/empty-state";
-import { useRef, useState, type ReactNode, type FormEvent } from "react";
+import { useEffect, useRef, useState, type ReactNode, type FormEvent } from "react";
 import { Plus, ExternalLink, Edit2, Trash2, ReceiptText, Search, RefreshCw, Settings2, Info } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -19,6 +20,7 @@ import { useLocalDate } from "@/hooks/useLocalDate";
 import { useSubscriptions, useSubscriptionPayments, useSubscriptionMutations } from "@/hooks/useSubscriptions";
 import { useUsdCnyRate } from "@/hooks/useSubscriptionExchangeRate";
 import { convertCurrencyTotals, effectiveNextDate, getSubscriptionEvent, money, subscriptionState, summarizeSubscriptions, type Subscription } from "@/lib/subscriptions";
+import { orderedCurrencies } from "@/lib/financeConversion";
 import { normalizeSubscription } from "../../../supabase/functions/_shared/subscriptionOperations";
 import { getErrorMessage } from "@/lib/errorMessage";
 import { subscriptionLoadErrorMessage } from "@/lib/subscriptionQuery";
@@ -48,12 +50,15 @@ export function SubscriptionPanel() {
   const items = query.data ?? [];
   const { save, remove } = useSubscriptionMutations();
   const [search, setSearch] = useState("");
-  const [filter, setFilter] = useState("ongoing");
+  const target = useSearchTarget();
+  const [filter, setFilter] = useState(target.has("focus") ? "all" : "ongoing");
   const [category, setCategory] = useState("all");
   const [editor, setEditor] = useState<Subscription | "new" | null>(null);
   const [form, setForm] = useState<FormState>(() => newForm(today));
   const [details, setDetails] = useState<Subscription | null>(null);
   const [deleting, setDeleting] = useState<Subscription | null>(null);
+  const paymentParent = target.get("subscription");
+  useEffect(() => { if (paymentParent && query.data) setDetails(query.data.find(item=>item.id===paymentParent) ?? null); },[paymentParent,query.data]);
   const history = useSubscriptionPayments(details?.id);
   const [busy, setBusy] = useState(false);
   const lock = useRef(false);
@@ -171,7 +176,7 @@ export function SubscriptionPanel() {
         const next = nextEvent(item);
         const nextDate = effectiveNextDate(item, today);
         const meta = [item.plan, item.account, item.url ? siteLabel(item.url) : null].filter(Boolean).join(" · ");
-        return <li key={item.id} data-continuity-origin className="group grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] items-center gap-x-4 gap-y-1.5 border-b border-border px-1.5 py-3 transition-colors hover:bg-muted/45 lg:grid-cols-[minmax(0,1fr)_minmax(8rem,1fr)_4.5rem_minmax(8rem,1fr)_10rem]">
+        return <li key={item.id} data-search-id={item.id} data-continuity-origin className="group grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] items-center gap-x-4 gap-y-1.5 border-b border-border px-1.5 py-3 transition-colors hover:bg-muted/45 lg:grid-cols-[minmax(0,1fr)_minmax(8rem,1fr)_4.5rem_minmax(8rem,1fr)_10rem]">
           <div className="min-w-0">
             <div className="flex min-w-0 items-baseline gap-2"><button onClick={() => { setDetails(item); setError(""); }} className="row-title truncate text-left underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">{item.name}</button><span className="hidden shrink-0 text-xs text-muted-foreground sm:inline">{item.category}</span></div>
             {meta && <Paragraph className="row-meta truncate">{meta}</Paragraph>}
@@ -204,7 +209,7 @@ export function SubscriptionPanel() {
           <Field id="sub-name" label={t("服务名称 *", "Service name *")}><Input id="sub-name" required maxLength={200} value={form.name} onChange={e => set("name", e.target.value)} className="text-base sm:text-sm" autoFocus /></Field>
           <Field id="sub-url" label={t("服务网址", "Website URL")}><Input id="sub-url" placeholder="example.com" value={form.url} onChange={e => set("url", e.target.value)} className="text-base sm:text-sm" /></Field>
         </div>
-        <div className="grid grid-cols-[minmax(0,1fr)_6.5rem] gap-3"><Field id="sub-amount" label={t("价格 *", "Price *")}><Input id="sub-amount" type="number" required min="0" step="0.01" value={form.amount} onChange={e => set("amount", e.target.value)} className="font-mono-data text-base sm:text-sm" /></Field><Field id="sub-currency" label={t("币种", "Currency")}><Select value={form.currency} onValueChange={v => set("currency", v)}><SelectTrigger id="sub-currency" className="h-11"><SelectValue /></SelectTrigger><SelectContent>{["CNY", "USD", "JPY"].map(v => <SelectItem key={v} value={v}>{v}</SelectItem>)}</SelectContent></Select></Field></div>
+        <div className="grid grid-cols-[minmax(0,1fr)_6.5rem] gap-3"><Field id="sub-amount" label={t("价格 *", "Price *")}><Input id="sub-amount" type="number" required min="0" step="0.01" value={form.amount} onChange={e => set("amount", e.target.value)} className="font-mono-data text-base sm:text-sm" /></Field><Field id="sub-currency" label={t("币种", "Currency")}><Select value={form.currency} onValueChange={v => set("currency", v)}><SelectTrigger id="sub-currency" className="h-11"><SelectValue /></SelectTrigger><SelectContent>{orderedCurrencies(lang).map(v => <SelectItem key={v} value={v}>{v}</SelectItem>)}</SelectContent></Select></Field></div>
         <Choice label={t("付费周期", "Billing cycle")} value={form.period} onChange={v => set("period", v)} options={[{ value: "month", label: t("月付", "Monthly") }, { value: "quarter", label: t("季付", "Quarterly") }, { value: "year", label: t("年付", "Yearly") }, { value: "custom", label: t("自定义", "Custom") }]} />
         {form.period === "custom" && <div className="grid grid-cols-2 gap-3"><Field id="sub-interval" label={t("每隔", "Every")}><Input className="text-base sm:text-sm" id="sub-interval" type="number" required min="1" max={form.billing_unit === "month" ? 120 : 3660} step="1" value={form.billing_interval} onChange={e => set("billing_interval", e.target.value)} /></Field><Choice label={t("周期单位", "Cycle unit")} value={form.billing_unit} onChange={v => set("billing_unit", v)} options={[{ value: "month", label: t("个月", "Months") }, { value: "day", label: t("天", "Days") }]} /></div>}
         <Choice label={t("计费方式", "Pricing")} value={form.billing_type} onChange={v => set("billing_type", v)} options={[{ value: "fixed", label: t("固定", "Fixed") }, { value: "usage", label: t("按量估算", "Usage") }]} />
@@ -226,7 +231,7 @@ export function SubscriptionPanel() {
     <Dialog open={!!details} onOpenChange={open => { if (!open) setDetails(null); }}><DialogContent className="max-h-[90dvh] overflow-y-auto"><DialogHeader><DialogTitle>{details?.name}</DialogTitle><DialogDescription className="sr-only">{t("订阅详情与付款记录", "Subscription details and payment history")}</DialogDescription></DialogHeader>
       {[details?.plan, details?.account, details?.notes].some(Boolean) && <Paragraph className="wrap-anywhere text-sm text-muted-foreground">{[details?.plan, details?.account, details?.notes].filter(Boolean).join(" · ")}</Paragraph>}
       <Heading as="h3" className="text-sm font-semibold">{t("付款记录", "Payment history")}</Heading>
-      {history.isLoading ? <Paragraph className="text-sm text-muted-foreground">{t("加载中…", "Loading…")}</Paragraph> : history.error ? <Paragraph role="alert" className="text-sm">{t("付款记录加载失败，请重新打开。", "Could not load payments. Reopen to retry.")}</Paragraph> : !history.data?.length ? <Paragraph className="text-sm text-muted-foreground">{t("暂无付款记录", "No payments yet")}</Paragraph> : <ul className="row-list">{history.data.map(row => <li key={row.id} className="row-item flex items-center justify-between gap-3 py-2.5"><div className="row-main"><Paragraph className="font-mono-data text-sm">{row.paid_on}</Paragraph><Paragraph className="row-meta">{t("账期", "Period")} {row.period_date}{row.finance_record_id && <> · <span role="img" aria-label={t("已记账", "Expense linked")} title={t("已记账", "Expense linked")}><ReceiptText className="inline h-3 w-3 align-[-2px]" aria-hidden /></span></>}</Paragraph></div><span className="font-mono-data text-sm font-semibold">{money(row.amount, row.currency, lang)}</span></li>)}</ul>}
+      {history.isLoading ? <Paragraph className="text-sm text-muted-foreground">{t("加载中…", "Loading…")}</Paragraph> : history.error ? <Paragraph role="alert" className="text-sm">{t("付款记录加载失败，请重新打开。", "Could not load payments. Reopen to retry.")}</Paragraph> : !history.data?.length ? <Paragraph className="text-sm text-muted-foreground">{t("暂无付款记录", "No payments yet")}</Paragraph> : <ul className="row-list">{history.data.map(row => <li key={row.id} data-search-id={row.id} className="row-item flex items-center justify-between gap-3 py-2.5"><div className="row-main"><Paragraph className="font-mono-data text-sm">{row.paid_on}</Paragraph><Paragraph className="row-meta">{t("账期", "Period")} {row.period_date}{row.finance_record_id && <> · <span role="img" aria-label={t("已记账", "Expense linked")} title={t("已记账", "Expense linked")}><ReceiptText className="inline h-3 w-3 align-[-2px]" aria-hidden /></span></>}</Paragraph></div><span className="font-mono-data text-sm font-semibold">{money(row.amount, row.currency, lang)}</span></li>)}</ul>}
     </DialogContent></Dialog>
 
     <Dialog open={!!deleting} onOpenChange={open => { if (!open && !busy) setDeleting(null); }}><DialogContent><DialogHeader><DialogTitle>{t("删除订阅", "Delete subscription")} · {deleting?.name}</DialogTitle><DialogDescription>{t("付款记录一并删除，已记的账保留。", "Payment history is deleted; finance records stay.")}</DialogDescription></DialogHeader>{modalError}

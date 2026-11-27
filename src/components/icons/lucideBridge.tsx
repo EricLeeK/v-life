@@ -21,6 +21,7 @@ let nextId = 0;
 const HEX_COLOR = /^#[0-9a-fA-F]{6}$/;
 
 function resolveColors(accent: string, mode: IconStyle, customColor?: string) {
+  if (customColor === "currentColor") return { a: customColor, b: "color-mix(in srgb, currentColor 38%, transparent)" };
   const override = customColor && HEX_COLOR.test(customColor) ? customColor : null;
   const primary = override ?? (mode === "apricot" || mode === "bluegray" ? PALETTES[mode] : accent);
   return { a: primary, b: secondary(primary) };
