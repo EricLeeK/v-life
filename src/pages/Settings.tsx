@@ -1,6 +1,11 @@
+import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
+import { BackupImport } from "@/components/BackupImport";
+import { useDelayedBusy } from "@/hooks/useDelayedBusy";
+import { exportBackup, exportKey, type ExportJob } from "@/lib/backupExport";
+import { CollectionFeedback } from "@/components/concepts/CollectionFeedback";
 import { Heading, Paragraph } from "@/components/ui/typography";
 import { AgentConnections } from "@/components/AgentConnections";
-import { useState, useRef, useMemo } from "react";
+import { useState, useRef, useMemo, useEffect } from "react";
 import { AppLayout } from "@/components/AppLayout";
 import { RouteSkeletonBody } from "@/components/routeSkeletons";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -22,7 +27,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useDemoMode } from "@/contexts/DemoModeContext";
 import { buildFeedUrl, buildWebcalUrl, generateFeedToken } from "@/lib/calendarFeed";
 import { messageFromAiInvoke } from "@/lib/aiErrors";
-import { Upload, Download, Save, ChevronDown, Copy, RotateCcw, Link2, CalendarPlus, Ticket, Bot } from "lucide-react";
+import { Download, Save, ChevronDown, Copy, RotateCcw, Link2, CalendarPlus, Ticket, Bot } from "lucide-react";
 import { useLang } from "@/contexts/LanguageContext";
 import { DateField } from "@/components/arc/DateField";
 import {
@@ -36,6 +41,8 @@ import { shengxiaoFromBirthDate, SHENGXIAO_LABELS, SHENGXIAO_ORDER } from "@/lib
 import type { FortuneProfile, Shengxiao, ZodiacSign } from "@/lib/fortune/types";
 
 import { useIconStyle, setIconStyle, iconStyles } from "@/lib/iconStyle";
+import { setGlassTint, useGlassTint } from "@/lib/liquidGlass";
+import { Slider } from "@/components/ui/slider";
 import { useTheme } from "next-themes";
 
 function deriveZodiacSign(birthDate: string, birthHour?: number | null): ZodiacSign {
@@ -45,7 +52,6 @@ function deriveZodiacSign(birthDate: string, birthHour?: number | null): ZodiacS
   return zodiacFromBirthDate(birthDate);
 }
 
-const TABLES = ["pantry_items", "belongings_daily", "belongings_durable", "schedule_events", "calorie_records", "finance_records", "todos", "thoughts", "settings"] as const;
 
 // Section groups for the sticky settings nav; ids must match the <section> wrappers below.
 const SETTINGS_SECTIONS: SettingsSection[] = [
@@ -57,6 +63,10 @@ const SETTINGS_SECTIONS: SettingsSection[] = [
   { id: "settings-health", zh: "健康·财务", en: "Health · Finance" },
   { id: "settings-data", zh: "数据", en: "Data" },
 ];
+
+const AVAILABLE_WHILE_LOADING = SETTINGS_SECTIONS.filter(section =>
+  ["settings-general", "agent-connections", "settings-data"].includes(section.id)
+);
 
 const SYSTEM_KEYS = new Set(["id", "created_at", "updated_at"]);
 
@@ -73,15 +83,18 @@ function hasChanges(local: Record<string, any>, server: Record<string, any>): bo
 }
 
 export default function SettingsPage() {
-  const { data: settings, isLoading } = useSettings();
+  const { data: settings, isLoading, error, refetch } = useSettings();
+  const readingPreferences = Boolean(!settings && isLoading && !error);
+  const showPreferencesSkeleton = useDelayedBusy(readingPreferences);
   const { data: hostedAi, refetch: refetchHostedAi } = useHostedAiStatus();
+  const { data: initializing } = useQuery<boolean>({ queryKey: ["settings-initializing"], queryFn: skipToken });
   const updateSettings = useUpdateSettings();
   const iconStyle = useIconStyle();
+  const glassTint = { light: useGlassTint("light"), dark: useGlassTint("dark") };
   const { theme, setTheme } = useTheme();
   const { toast } = useToast();
   const { t, lang } = useLang();
   const [newTag, setNewTag] = useState("");
-  const fileInputRef = useRef<HTMLInputElement>(null);
 
   // Local draft state — all edits go here first
   const [draft, setDraft] = useState<Record<string, any> | null>(null);
@@ -178,8 +191,22 @@ export default function SettingsPage() {
     return hasChanges(draft, settings);
   }, [draft, settings]);
 
-  if (isLoading || !settings || !draft) {
-    return <AppLayout title={t("设置", "Settings")}><RouteSkeletonBody pathname="/settings" /></AppLayout>;
+  if (!settings || !draft || showPreferencesSkeleton) {
+    return <AppLayout title={t("设置", "Settings")}>
+      <div className="grid max-w-5xl gap-6 md:grid-cols-[11.5rem_minmax(0,1fr)] md:items-start lg:gap-8">
+        <SettingsNav sections={AVAILABLE_WHILE_LOADING} />
+        <div className="min-w-0 space-y-8">
+          <section id="settings-general" aria-label={t("通用", "General")} aria-busy={readingPreferences}>
+            {!error && (readingPreferences || showPreferencesSkeleton) ? <div className={showPreferencesSkeleton ? undefined : "invisible"}>
+              {initializing && <p className="text-sm text-muted-foreground">{t("正在初始化设置…", "Initializing settings…")}</p>}
+              <RouteSkeletonBody pathname="/settings" />
+            </div> : <CollectionFeedback error errorTitle={t("暂时无法读取设置", "Settings could not be loaded")} retry={refetch}>{null}</CollectionFeedback>}
+          </section>
+          <AgentConnections />
+          <DataManagementSection />
+        </div>
+      </div>
+    </AppLayout>;
   }
 
   const update = (key: string, value: any) => {
@@ -251,45 +278,6 @@ export default function SettingsPage() {
     update("custom_thought_tags", current.filter((t: string) => t !== tag));
   };
 
-  const handleExport = async () => {
-    try {
-      const exportData: Record<string, any> = {};
-      for (const table of TABLES) {
-        const { data, error } = await (supabase.from as any)(table).select("*");
-        if (error) throw error;
-        exportData[table] = data || [];
-      }
-      const blob = new Blob([JSON.stringify(exportData, null, 2)], { type: "application/json" });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url; a.download = `v-life-backup-${new Date().toISOString().split("T")[0]}.json`;
-      a.click(); URL.revokeObjectURL(url);
-      toast({ title: t("导出成功", "Export successful") });
-    } catch (e: any) { toast({ title: t("导出失败", "Export failed"), description: e.message, variant: "destructive" }); }
-  };
-
-  const handleImport = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    try {
-      const text = await file.text();
-      const importData = JSON.parse(text);
-      let importedCount = 0;
-      for (const table of TABLES) {
-        if (!importData[table] || !Array.isArray(importData[table])) continue;
-        if (table === "settings") continue;
-        for (const row of importData[table]) {
-          const { error } = await (supabase.from as any)(table).upsert(row, { onConflict: "id" });
-          if (!error) importedCount++;
-        }
-      }
-      toast({ title: t("导入成功", "Import successful"), description: `${t("已导入", "Imported")} ${importedCount} ${t("条记录", "records")}` });
-    } catch (err: any) {
-      toast({ title: t("导入失败", "Import failed"), description: err.message, variant: "destructive" });
-    }
-    e.target.value = "";
-  };
-
   return (
     <AppLayout title={t("设置", "Settings")}>
       <div className="grid max-w-5xl gap-6 md:grid-cols-[11.5rem_minmax(0,1fr)] md:items-start lg:gap-8">
@@ -344,8 +332,29 @@ export default function SettingsPage() {
                   />
                 </ArcScope>
               </div>
+            </div>
+            <div className="space-y-1.5">
+              <Label>{t("玻璃色调", "Glass tint")}</Label>
+              {(["light", "dark"] as const).map((mode) => {
+                const label = mode === "light" ? t("浅色主题", "Light theme") : t("深色主题", "Dark theme");
+                return (
+                  <div key={mode} className="flex min-h-8 items-center gap-3">
+                    <span className="w-16 shrink-0 text-xs text-muted-foreground">{label}</span>
+                    <Slider
+                      aria-label={`${t("玻璃色调", "Glass tint")} · ${label}`}
+                      min={0}
+                      max={1.5}
+                      step={0.05}
+                      value={[glassTint[mode]]}
+                      onValueChange={([value]) => setGlassTint(mode, value)}
+                      className="max-w-[240px]"
+                    />
+                    <span className="w-10 shrink-0 text-right text-xs tabular-nums text-muted-foreground">{Math.round(glassTint[mode] * 100)}%</span>
+                  </div>
+                );
+              })}
               <Paragraph className="text-xs text-muted-foreground">
-                {t("可以在浅色暖奶油与深色炭灰主题间自由切换", "Switch between Light Cream and Dark Charcoal themes")}
+                {t("调整 AI 助手对话气泡的玻璃浓淡；调到 0 时只保留模糊、边缘折射和阴影", "Sets how dense the AI assistant's glass bubbles are; at 0 only the blur, the rim and the shadow remain")}
               </Paragraph>
             </div>
             <div className="space-y-1.5">
@@ -944,27 +953,44 @@ export default function SettingsPage() {
         </Card>
         </section>
 
-          <section id="settings-data" className="scroll-mt-6 space-y-6">
-        {/* Data Management */}
-        <Card>
-          <CardHeader><CardTitle className="text-base">{t("数据管理", "Data Management")}</CardTitle></CardHeader>
-          <CardContent className="space-y-3">
-            <Button variant="secondary" onClick={handleExport} className="w-full">
-              <Download className="h-4 w-4 mr-2" />{t("导出全量数据", "Export All Data")} (JSON)
-            </Button>
-            <input ref={fileInputRef} type="file" accept=".json" className="hidden" onChange={handleImport} />
-            <Button variant="secondary" onClick={() => fileInputRef.current?.click()} className="w-full">
-              <Upload className="h-4 w-4 mr-2" />{t("导入数据", "Import Data")} (JSON)
-            </Button>
-            <Paragraph className="text-xs text-muted-foreground">
-              {t("导入会将数据写入数据库（按 ID 合并），同时存入本地缓存供离线查看。", "Import writes data to database (merged by ID) and caches locally for offline viewing.")}
-            </Paragraph>
-          </CardContent>
-        </Card>
-        </section>
+          <DataManagementSection />
         </div>
       </div>
     </AppLayout>
+  );
+}
+
+function DataManagementSection() {
+  useEffect(() => {
+    if (window.location.hash === "#settings-data") document.getElementById("settings-data")?.scrollIntoView?.();
+  }, []);
+  const { t } = useLang();
+  const client = useQueryClient();
+  const { isDemo, demoData } = useDemoMode();
+  const {data: job} = useQuery<ExportJob>({queryKey:exportKey,queryFn:skipToken,gcTime:Infinity});
+  const busy = job?.phase === "reading" || job?.phase === "packing";
+  const handleExport = () => exportBackup(client,async (table,offset,size) => {
+    if (isDemo) {
+      const records = table === "settings" ? [demoData.settings] : demoData[table];
+      return records.slice(offset,offset+size);
+    }
+    const {data,error} = await supabase.from(table).select("*").order("id").range(offset,offset+size-1);
+    if (error) throw error;
+    return data;
+  });
+
+  return (
+    <section id="settings-data" className="scroll-mt-6 space-y-6">
+      <Card>
+        <CardHeader><CardTitle className="text-base">{t("数据管理", "Data Management")}</CardTitle></CardHeader>
+        <CardContent className="space-y-3">
+          <Button variant="secondary" aria-disabled={busy} aria-busy={busy} onClick={handleExport} className="w-full">
+            <Download className="mr-2 h-4 w-4" />{t("导出备份", "Export backup")} (JSON)
+          </Button>
+          <BackupImport globalNotification />
+        </CardContent>
+      </Card>
+    </section>
   );
 }
 

@@ -33,8 +33,9 @@ vi.mock("@/hooks/useHostedAiStatus", () => ({
   useHostedAiStatus: () => ({ data: { active: false } }),
 }));
 
+const settingsRead = vi.hoisted(() => ({ failed: false, retry: vi.fn() }));
 vi.mock("@/hooks/useData", () => ({
-  useSettings: () => ({
+  useSettings: () => settingsRead.failed ? { error: new Error("offline"), refetch: settingsRead.retry } : ({
     isLoading: false,
     data: {
       id: "s1",
@@ -53,6 +54,17 @@ vi.mock("@/hooks/useData", () => ({
 }));
 
 describe("SettingsPage", () => {
+  it("offers a retry when the first settings read fails", () => {
+    settingsRead.failed = true;
+    try {
+      renderSettings();
+      fireEvent.click(screen.getByRole("button", { name: "重新加载" }));
+      expect(settingsRead.retry).toHaveBeenCalledOnce();
+    } finally {
+      settingsRead.failed = false;
+    }
+  });
+
   it("renders AI settings without crashing", () => {
     renderSettings();
     fireEvent.click(screen.getByRole("button", { name: "AI" }));

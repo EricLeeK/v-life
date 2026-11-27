@@ -1,6 +1,8 @@
+import { ImportNotification } from "@/components/ImportNotification";
 import { lazy, Suspense, useEffect, useState } from "react";
 import { AppShell } from "@/components/AppLayout";
 import { installContinuityOriginTracker, recordOriginElement } from "@/lib/continuity";
+import type { HaloOrigin } from "@/lib/shockwaveHalo";
 import { AppLoadingSkeleton, RouteSkeleton } from "@/components/routeSkeletons";
 import { RouteLoadBoundary } from "@/components/RouteLoadBoundary";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -11,8 +13,7 @@ import { POINTS_FEATURE_ENABLED } from "@/lib/featureFlags";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { Button } from "@/components/ui/button";
-import { Bot } from "lucide-react";
+import { Sparkles } from "lucide-react";
 import { DemoBanner } from "@/components/DemoBanner";
 import { AuthProvider, useAuth } from "@/contexts/AuthContext";
 import { LangProvider } from "@/contexts/LanguageContext";
@@ -108,34 +109,69 @@ function AppRoutes() {
 
 function DeferredAIChatPanel() {
   const [shouldLoad, setShouldLoad] = useState(false);
-  const { pathname } = useLocation();
+  const [initialOrigin, setInitialOrigin] = useState<HaloOrigin>({ kind: "bottom" });
+  const { pathname, search, key } = useLocation();
+  const requestedSession = pathname === "/" ? new URLSearchParams(search).get("chat") : null;
+  useEffect(() => { if (requestedSession) setShouldLoad(true); }, [requestedSession]);
+  const hideLauncher =
+    pathname === "/auth" ||
+    pathname === "/reset-password" ||
+    pathname === "/oauth/consent" ||
+    pathname === "/design/hairline";
 
   useEffect(() => {
     installContinuityOriginTracker();
-    const open = () => setShouldLoad(true);
+    const open = (event: Event) => {
+      const detail = (event as CustomEvent<{ origin?: HaloOrigin }>).detail;
+      setInitialOrigin(detail?.origin ?? { kind: "bottom" });
+      setShouldLoad(true);
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "j") {
+        event.preventDefault();
+        setInitialOrigin({ kind: "bottom" });
+        setShouldLoad(true);
+      }
+    };
     window.addEventListener("open-ai-chat", open);
-    return () => window.removeEventListener("open-ai-chat", open);
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("open-ai-chat", open);
+      window.removeEventListener("keydown", onKeyDown);
+    };
   }, []);
 
-  const launcher = pathname === "/" || pathname === "/design/hairline" ? null : (
-    <Button
-      type="button"
-      onClick={(event) => {
-        recordOriginElement(event.currentTarget, event.detail === 0 ? "keyboard" : "pointer");
-        setShouldLoad(true);
-      }}
-      size="icon"
-      aria-label="打开 AI 助手 / Open AI Assistant"
-      className="ai-assistant-fab fixed bottom-20 right-4 md:bottom-6 md:right-6 z-50"
-    >
-      <Bot className="h-5 w-5" />
-    </Button>
+  const launcher = hideLauncher ? null : (
+    <div data-ai-overlay-root="" className="ai-pill-dock" data-open="false">
+      <div className="ai-pill-shell" data-open="false">
+        <button
+          type="button"
+          onClick={(event) => {
+            recordOriginElement(event.currentTarget, event.detail === 0 ? "keyboard" : "pointer");
+            setInitialOrigin({ kind: "bottom" });
+            setShouldLoad(true);
+          }}
+          aria-label="打开 AI 助手 / Open AI Assistant"
+          className="ai-pill-rest"
+        >
+          <Sparkles className="h-4 w-4 shrink-0 text-foreground" />
+          <span className="truncate">问 AI 或快速记录…</span>
+          <kbd className="ml-auto font-mono text-[11px] opacity-60">⌘J</kbd>
+        </button>
+      </div>
+    </div>
   );
 
   if (shouldLoad) {
     return (
       <Suspense fallback={launcher}>
-        <AIChatPanel initialOpen showLauncher={pathname !== "/" && pathname !== "/design/hairline"} />
+        <AIChatPanel
+          requestedSession={requestedSession}
+          requestKey={key}
+          initialOpen
+          initialOrigin={initialOrigin}
+          showLauncher={!hideLauncher}
+        />
       </Suspense>
     );
   }
@@ -160,6 +196,7 @@ const App = () => (
             <DemoModeProvider>
               <AuthProvider fallback={<SessionLoading />}>
                 <AppRoutes />
+                <ImportNotification />
                 <DeferredAIChatPanel />
               </AuthProvider>
             </DemoModeProvider>
