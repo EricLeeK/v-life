@@ -1,6 +1,8 @@
-# 备考工作区
+# 备考工作区历史记录
 
-本次在 `feat/preparation-workspace` 实现，V-Life 与 V-记各自保留同名分支。数据库迁移及服务端代码需要随前端一起发布；本地验证不会修改线上数据。
+当前网页的 `/preparation/*` 和 `/civil-service/*` 转到学习笔记。本文保留旧版界面、数据迁移和 V-记桥接的实现记录。兼容入口以当前路由和服务端代码为准。[网页路由](../src/App.tsx) · [备考 API](../supabase/functions/prep-api/index.ts) · [V-记桥接](../supabase/functions/prep-bridge/index.ts)
+
+旧版在 `feat/preparation-workspace` 实现，V-Life 与 V-记各自保留同名分支。以下验收和发布要求对应当时的工作区。
 
 ## 页面与使用流程
 
@@ -111,6 +113,6 @@ V-记应用 `20261008010000_preparation_bridge.sql`，部署其应用，并配�
 - 备考 Deno：9 项通过；四个 Edge Function 入口类型检查通过。
 - 两端 PGlite：迁移、租户隔离、权限、CAS、共享状态、幂等重试与旧数据保留验证通过。
 - 两端 TypeScript 与生产构建通过；V-Life 备考新增目录 ESLint 无错误。
-- 桌面 1440px／手机 390px：考试网格、三条错题预览、共用材料、图推图片与四个选项、提交后进入下一题均做了浏览器检查。带图题无横向溢出。截图位于 `docs/preparation-preview/`。
+- 桌面 1440 px 和手机 390 px 均检查了考试网格、三条错题预览、共用材料、图推图片与四个选项、提交后进入下一题。带图题无横向溢出。
 - 浏览器仍可见应用现有的 React script-tag 提示及 Router future-flag 提示；本次未改全局脚本或路由版本。构建有现存的大 chunk 提示。
 - 未执行远程数据库迁移、推送、部署或真实账号双端验收。

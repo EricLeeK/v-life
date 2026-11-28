@@ -1,5 +1,7 @@
 # 运势中枢（中西合璧）设计文档
 
+> 2026-07-31 的历史方案，保留运势的功能和技术决策。现行界面参见 [界面设计与维护](../../interface-design.md)。
+
 > **日期：** 2026-07-31  
 > **版本：** v1.0  
 > **状态：** 待实现  
@@ -140,8 +142,6 @@ src/components/fortune/     # DailyHero, AlmanacCard, MoonCard, ToolGrid, TarotD
 src/lib/fortune/            # almanac, moon, zodiac, shengxiao, tarot, iching, lot, bazi
 src/hooks/useFortune.ts     # 档案、今日缓存、readings CRUD
 ```
-
-视觉：沿用 V-Life 暖灰米纸底与深棕字；塔罗 / 起卦页允许局部深色氛围，不另起品牌色板。
 
 ### 4.3 数据模型
 

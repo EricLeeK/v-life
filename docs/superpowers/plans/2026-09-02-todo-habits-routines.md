@@ -1,6 +1,6 @@
 # 待办习惯与例行 实现计划
 
-> **面向 AI 代理的工作者：** 在当前工作区按任务实现。规格：`docs/superpowers/specs/2026-09-02-todo-habits-routines-design.md`。TDD：先写失败测试再写实现。不要 commit，除非用户明确要求。
+> 2026-09-02 的历史实施清单。参见 [原功能方案](../specs/2026-09-02-todo-habits-routines-design.md) 和 [现行界面](../../interface-design.md)。
 
 **目标：** 待办母卡支持一次性 / 例行 / 习惯；习惯自动出现在今日顶部控件栈；例行只在选择器置顶；AI 替用户选好种类并只让用户确认。
 

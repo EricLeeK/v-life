@@ -1,0 +1,169 @@
+{
+  "repository": "/Users/chrisv/Projects/v-life",
+  "head": "cc54489bebd4a7e418f4138ba313a821b9b02fe1",
+  "date": "2026-10-10",
+  "scope": "Current local working tree; includes uncommitted changes. Static teaching simulation; no live database verification.",
+  "snippets": {
+    "toggle": {
+      "path": "src/pages/Todos.tsx",
+      "start": 478,
+      "end": 481,
+      "text": "  const toggleComplete = (item: any) => {\n    if (isPersistentKind(item.kind)) return;\n    updateMutation.mutate({ id: item.id, is_completed: !item.is_completed });\n  };",
+      "sha256": "60ff82a3f0ef986f1a6914e026baf8a1b3dd09f1346a811072435c1717fb53e5"
+    },
+    "entry": {
+      "path": "src/main.tsx",
+      "start": 10,
+      "end": 10,
+      "text": "createRoot(document.getElementById(\"root\")!).render(<App />);",
+      "sha256": "ba3eb72fbb537cd1a980854b82b158a1673ab7f6d535849eb6a443a26f295a21"
+    },
+    "hooks": {
+      "path": "src/hooks/useData.ts",
+      "start": 266,
+      "end": 266,
+      "text": "export const todoHooks = useCrudHooks(\"todos\", \"todos\");",
+      "sha256": "ed3a8081db5e33a013bc3f2057c2dca242318526e01404d8fda62d64f5e917a1"
+    },
+    "protected": {
+      "path": "src/App.tsx",
+      "start": 66,
+      "end": 67,
+      "text": "function ProtectedRoute() {\n  const { user, loading } = useAuth();",
+      "sha256": "06d978498f74065333bcbef4b23b2da4ac25af0e039f743e0b847f68d3301ffd"
+    },
+    "read": {
+      "path": "src/hooks/useData.ts",
+      "start": 123,
+      "end": 125,
+      "text": "    const supa = useQuery({\n      queryKey: [queryKey, filters],\n      queryFn: async () => {",
+      "sha256": "33619fd1032fd3f6b9c0cc27dd8418357cb73de6f400a8e4dfba86a2efbd824b"
+    },
+    "list": {
+      "path": "src/hooks/useData.ts",
+      "start": 124,
+      "end": 138,
+      "text": "      queryKey: [queryKey, filters],\n      queryFn: async () => {\n        let query = (supabase.from as any)(table).select(\"*\").order(defaultOrder, { ascending: false });\n        if (filters) {\n          Object.entries(filters).forEach(([key, value]) => {\n            if (value !== undefined && value !== null && value !== \"\") {\n              query = query.eq(key, value);\n            }\n          });\n        }\n        const { data, error } = await query;\n        if (error) throw error;\n        return data as any[];\n      },\n      enabled: !isDemo,",
+      "sha256": "3fe1c55d3cdf94c8c108b6a905eccaba0f74788eb259af32326425bc6ba12b01"
+    },
+    "write": {
+      "path": "src/hooks/useData.ts",
+      "start": 183,
+      "end": 187,
+      "text": "      mutationFn: async ({ id, ...updates }: { id: string } & Record<string, any>) => {\n        const { data, error } = await (supabase.from as any)(table).update(updates).eq(\"id\", id).select().single();\n        if (error) throw error;\n        return data;\n      },",
+      "sha256": "5cb069acdfd5b057007bd4d4c936e4e0fe88e7e7358c212bae035c841b0cf64a"
+    },
+    "settle": {
+      "path": "src/hooks/useData.ts",
+      "start": 203,
+      "end": 206,
+      "text": "      onSettled: () => {\n        qc.invalidateQueries({ queryKey: [queryKey] });\n        if (table === \"todos\") qc.invalidateQueries({ queryKey: [\"daily_tasks\"] });\n      },",
+      "sha256": "c33e596d60b9cb60034455dcce26c39d23556263e85b7df898d380b00fecfdd4"
+    },
+    "demo": {
+      "path": "src/contexts/DemoModeContext.tsx",
+      "start": 38,
+      "end": 39,
+      "text": "  const [isDemo, setIsDemo] = useState(() => getDesignPreviewState() !== null || localStorage.getItem(STORAGE_KEY) === \"true\");\n  const [demoData, setDemoData] = useState<DemoDataStore>(() => createDesignPreviewData(getDesignPreviewState()));",
+      "sha256": "7bcc6ce2cad27c9b28ef9744adf3e65437b8a4346245770164eb41b9d64fc392"
+    },
+    "demoWrite": {
+      "path": "src/hooks/useData.ts",
+      "start": 210,
+      "end": 212,
+      "text": "        mutate: ({ id, ...updates }: any) => { updateRecord(table as keyof DemoDataStore, id, updates); qc.invalidateQueries({ queryKey: [queryKey] }); },\n        mutateAsync: async ({ id, ...updates }: any) => { updateRecord(table as keyof DemoDataStore, id, updates); qc.invalidateQueries({ queryKey: [queryKey] }); return { id, ...updates }; },\n        isPending: false,",
+      "sha256": "b733e90943e535fac31661bfce3b01dc163127e4f5a0db9d9ebcf7e9bc4b9bde"
+    },
+    "policy": {
+      "path": "supabase/migrations/20260331055944_d83999f7-819b-4cb8-b104-ba505c6b781c.sql",
+      "start": 44,
+      "end": 44,
+      "text": "CREATE POLICY \"Users can CRUD own todos\" ON todos FOR ALL TO authenticated USING (auth.uid() = user_id) WITH CHECK (auth.uid() = user_id);",
+      "sha256": "7e9b04f44dd4b72789a5ffea22e621df062ebdb04db4768c33b7e609736fdc7f"
+    },
+    "defaultOwner": {
+      "path": "supabase/migrations/20260331055944_d83999f7-819b-4cb8-b104-ba505c6b781c.sql",
+      "start": 8,
+      "end": 8,
+      "text": "ALTER TABLE todos ALTER COLUMN user_id SET DEFAULT auth.uid();",
+      "sha256": "a52766f234c160f6880281147cb0ddcaff636330ebe979db73adbaaf99f29867"
+    },
+    "optimistic": {
+      "path": "src/hooks/useData.ts",
+      "start": 188,
+      "end": 198,
+      "text": "      onMutate: async ({ id, ...updates }) => {\n        await qc.cancelQueries({ queryKey: [queryKey] });\n        const queries = qc.getQueriesData<any[]>({ queryKey: [queryKey] });\n        const snapshots = queries.map(([key, data]) => [key, data] as const);\n        queries.forEach(([key, data]) => {\n          if (Array.isArray(data)) {\n            qc.setQueryData(key, data.map((item: any) => item.id === id ? { ...item, ...updates } : item));\n          }\n        });\n        return { snapshots };\n      },",
+      "sha256": "3bd5512fc037f5003b26cfdc6a7de6c9b5ca147f02994f454ed0c075d559c255"
+    },
+    "rollback": {
+      "path": "src/hooks/useData.ts",
+      "start": 199,
+      "end": 202,
+      "text": "      onError: (_err, _vars, context) => {\n        context?.snapshots?.forEach(([key, data]: any) => qc.setQueryData(key, data));\n        toast({ title: \"更新失败\", description: getErrorMessage(_err), variant: \"destructive\" });\n      },",
+      "sha256": "f2849a404867cc9469f3611dcbacd9244598789462d58bce2d4f70a2af6691e2"
+    },
+    "fresh": {
+      "path": "src/App.tsx",
+      "start": 60,
+      "end": 64,
+      "text": "const queryClient = new QueryClient({\n  defaultOptions: {\n    queries: { staleTime: 3 * 60 * 1000 },\n  },\n});",
+      "sha256": "9c25582665f631fa843a2b42dd5d9caac62d88cc13694223ad7a0eae9c4a81c8"
+    },
+    "lazy": {
+      "path": "src/App.tsx",
+      "start": 34,
+      "end": 34,
+      "text": "const TodosPage = lazy(() => import(\"./pages/Todos\"));",
+      "sha256": "8378a1eed79750adc9659d6b151c54e2c4707689e8c5d405efec5049078fb347"
+    },
+    "scope": {
+      "path": "src/contexts/AuthContext.tsx",
+      "start": 24,
+      "end": 24,
+      "text": "function PrivateDataScope({ children }: { children: ReactNode }) {",
+      "sha256": "788abfb386a7b87be9116718ee1b2011e2ef779dde8c29087d9b5489e3c6e39c"
+    },
+    "error": {
+      "path": "src/lib/errorMessage.ts",
+      "start": 10,
+      "end": 12,
+      "text": "    if (message && code) return `${message} (${code})`;\n    if (message) return message;\n    if (extra) return extra;",
+      "sha256": "3912851dd69af985a6e2ed24cb7a91fa65b38b95c94f2633447d7be9860fc0c6"
+    },
+    "boundary": {
+      "path": "src/components/RouteLoadBoundary.tsx",
+      "start": 7,
+      "end": 9,
+      "text": "  static getDerivedStateFromError() {\n    return { failed: true };\n  }",
+      "sha256": "a42ae789f16d49db6390968460e981ef324b7ea6e06a50f3a5f538d742f52b94"
+    },
+    "permission": {
+      "path": "supabase/functions/_shared/agentDataService.ts",
+      "start": 120,
+      "end": 120,
+      "text": "  const permit=(key:\"read\"|\"write\"|\"delete\")=>{if(!ctx.permissions[key])fail(\"PERMISSION_DENIED\",`${key} permission is required`);};",
+      "sha256": "2ef5376cebef8ef426aecf763f2f4ba225b6fbaa5b99051c7e7a2488504a6368"
+    },
+    "registry": {
+      "path": "supabase/functions/_shared/agentDataService.ts",
+      "start": 141,
+      "end": 141,
+      "text": "    permit(operation===\"delete\"?\"delete\":\"write\");const mod=moduleOrFail(key);if(!mod.actions[operation])fail(\"ACTION_NOT_ALLOWED\",`${operation} is not allowed for ${key}`);",
+      "sha256": "e5d7f9dbb6e1ba7437f79b9324cc044af1db30ab555db448eaa9bdc370b6ad1a"
+    },
+    "shell": {
+      "path": "src/components/AppLayout.tsx",
+      "start": 154,
+      "end": 163,
+      "text": "function ShellOutlet() {\n  const { pathname } = useLocation();\n  return (\n    <RouteLoadBoundary key={pathname}>\n      <Suspense fallback={<RouteSkeleton pathname={pathname} />}>\n        <Outlet />\n      </Suspense>\n    </RouteLoadBoundary>\n  );\n}",
+      "sha256": "c2409dbd7b6b88be39bac8dcdf3c4ce654ae721ef9542c81d5e021a0cea0a506"
+    },
+    "pageReads": {
+      "path": "src/pages/Todos.tsx",
+      "start": 237,
+      "end": 237,
+      "text": "  const { data: todos = [], isLoading, error, refetch } = todoHooks.useList();",
+      "sha256": "72c66f415a1bd56b6ba77d6047c67483f51344f9f78f03be5065371fdaa19d24"
+    }
+  }
+}

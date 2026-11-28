@@ -1,6 +1,6 @@
 # 运势中枢（中西合璧）实现计划
 
-> **面向 AI 代理的工作者：** 必需子技能：使用 superpowers:subagent-driven-development（推荐）或 superpowers:executing-plans 逐任务实现此计划。步骤使用复选框（`- [ ]`）语法来跟踪进度。
+> 2026-07-31 的历史实施计划。现行页面参见 [运势首页](../../../src/pages/fortune/FortuneHome.tsx)。
 
 **目标：** 在 V-Life 中落地「今日运势中枢 + 中西式互动占卜」，规则底稿稳定可复现，AI 润色可降级，档案在设置页默认收起。
 

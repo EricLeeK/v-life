@@ -40,11 +40,7 @@ MCP 和 HTTP 共用 `withAgentAuth`。Edge 每个请求验证摘要和当前权�
 
 界面使用实际组件、项目样式和独立的本地测试数据，检查了桌面 1280 像素、手机 390 像素及深色模式。交互验证包括指定日期、永久 Key、复制配置、收起完整 Key、撤销确认和撤销后的焦点恢复。截图中的 Key 均为假数据，未创建正式账户凭证。
 
-- [初始桌面界面](assets/agent-connection/settings-desktop.png)
-- [初始手机界面](assets/agent-connection/settings-mobile.png)
-- [永久 Key 生成结果](assets/agent-connection/key-created-desktop.jpg)
-- [手机生成结果](assets/agent-connection/key-created-mobile.jpg)
-- [深色界面](assets/agent-connection/settings-dark.png)
+接入步骤见 [Agent 连接新手教程](agent-connection-beginner-guide.md)。
 
 以上表格记录开发阶段验证。发布时另外通过了签名兼容及入口认证的 12 项 Deno 测试，以及两个 Edge 入口和验证脚本的类型检查。
 

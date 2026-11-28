@@ -4,10 +4,6 @@
 
 **版本状态：2026 年 10 月 5 日已完成正式后端部署，生成、连接、到期和撤销均已通过线上验证。可以直接按下面的步骤使用；若页面仍保留此前的报错，刷新页面后重试。**
 
-![生成 Key、配置 Agent 并验证连接的三步示意图](assets/agent-connection/connection-guide.png)
-
-图中的界面与 Key 均为示意，不包含真实凭证。[查看图片生成提示词](assets/agent-connection/connection-guide.prompt.txt)。
-
 ## 先认识三个名称
 
 V-Life 是保存你的待办、日程、账单等生活记录的网站。Agent 是能调用外部工具、帮你处理这些记录的 AI 助手。

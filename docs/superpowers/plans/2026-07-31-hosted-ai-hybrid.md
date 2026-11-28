@@ -1,6 +1,6 @@
 # 托管 AI 混合模式（一期）实现计划
 
-> **面向 AI 代理的工作者：** 必需子技能：使用 superpowers:subagent-driven-development（推荐）或 superpowers:executing-plans 逐任务实现此计划。步骤使用复选框（`- [ ]`）语法来跟踪进度。
+> 2026-07-31 的历史实施计划。当前网页入口参见 [设置页](../../../src/pages/Settings.tsx)。
 
 **目标：** 在现有 BYOK 之上增加平台托管 AI：有权益走服务端 Key（`gemini-3.1-flash-lite`），无权益继续自带 Key；计量与限流；设置页展示状态。
 
