@@ -21,6 +21,7 @@ import { DemoModeProvider, useDemoMode } from "@/contexts/DemoModeContext";
 import AuthPage from "./pages/Auth";
 import ResetPasswordPage from "./pages/ResetPassword";
 import NotFound from "./pages/NotFound";
+const WelcomePage = lazy(() => import("./pages/Welcome"));
 const OAuthConsentPage = lazy(() => import("./pages/OAuthConsent"));
 
 const AIChatPanel = lazy(() => import("@/components/AIChatPanel").then(m => ({ default: m.AIChatPanel })));
@@ -60,7 +61,10 @@ const queryClient = new QueryClient({
 function ProtectedRoute() {
   const { user, loading } = useAuth();
   const { isDemo } = useDemoMode();
-  if (!user && !isDemo && !loading) return <Navigate to="/auth" replace />;
+  const { pathname } = useLocation();
+  if (!user && !isDemo && !loading) {
+    return <Navigate to={pathname === "/" ? "/welcome" : "/auth"} replace />;
+  }
   return <AppShell pending={loading && !isDemo} />;
 }
 
@@ -70,6 +74,7 @@ function AppRoutes() {
       <DemoBanner />
       <Routes>
         {HairlineDesignPage && <Route path="/design/hairline" element={<Suspense fallback={<RouteSkeleton pathname="/" />}><HairlineDesignPage /></Suspense>} />}
+        <Route path="/welcome" element={<RouteLoadBoundary><Suspense fallback={<div className="min-h-dvh bg-background" />}><WelcomePage /></Suspense></RouteLoadBoundary>} />
         <Route path="/auth" element={<AuthPage />} />
         <Route path="/oauth/consent" element={<RouteLoadBoundary><Suspense fallback={<RouteSkeleton pathname="/oauth/consent" />}><OAuthConsentPage /></Suspense></RouteLoadBoundary>} />
         <Route path="/reset-password" element={<ResetPasswordPage />} />
@@ -114,6 +119,7 @@ function DeferredAIChatPanel() {
   const requestedSession = pathname === "/" ? new URLSearchParams(search).get("chat") : null;
   useEffect(() => { if (requestedSession) setShouldLoad(true); }, [requestedSession]);
   const hideLauncher =
+    pathname === "/welcome" ||
     pathname === "/auth" ||
     pathname === "/reset-password" ||
     pathname === "/oauth/consent" ||
@@ -121,6 +127,7 @@ function DeferredAIChatPanel() {
 
   useEffect(() => {
     installContinuityOriginTracker();
+    if (hideLauncher) return;
     const open = (event: Event) => {
       const detail = (event as CustomEvent<{ origin?: HaloOrigin }>).detail;
       setInitialOrigin(detail?.origin ?? { kind: "bottom" });
@@ -139,7 +146,9 @@ function DeferredAIChatPanel() {
       window.removeEventListener("open-ai-chat", open);
       window.removeEventListener("keydown", onKeyDown);
     };
-  }, []);
+  }, [hideLauncher]);
+
+  if (hideLauncher) return null;
 
   const launcher = hideLauncher ? null : (
     <div data-ai-overlay-root="" className="ai-pill-dock" data-open="false">
@@ -181,6 +190,14 @@ function DeferredAIChatPanel() {
 
 function SessionLoading() {
   const { pathname } = useLocation();
+  if (
+    pathname === "/auth" ||
+    pathname === "/welcome" ||
+    pathname === "/reset-password" ||
+    pathname === "/oauth/consent"
+  ) {
+    return <div className="min-h-dvh bg-background" />;
+  }
   return <AppLoadingSkeleton pathname={pathname} />;
 }
 

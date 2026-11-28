@@ -174,6 +174,8 @@ export function captureViewportLinesMask(width: number, height: number, dpr: num
 
   const selector = [
     ".card-premium",
+    ".auth-bento-card",
+    ".welcome-glass-surface",
     ".life-stage",
     ".dashboard-metrics",
     ".warehouse-project-group",
@@ -288,6 +290,7 @@ uniform float uRadius;
 uniform float uStrength;
 uniform float uIsDark;
 uniform float uHasSnapshot;
+uniform float uSweepOnly;
 uniform vec3 uRing0;
 uniform vec3 uRing1;
 uniform vec3 uRing2;
@@ -365,8 +368,9 @@ void main() {
     edgeLineGlow = max(edgeLineGlow, exp(-dBottom / 7.0) * alpha);
   }
 
-  // Wavefront progressive blur: area behind the wavefront transitions to blurred backdrop
-  float blurMix = smoothstep(uRadius + 55.0, uRadius - 95.0, dist);
+  // Wavefront progressive blur: modal mode transitions to blurred backdrop behind wave;
+  // sweep-only mode keeps the page crisp at rest so finishing at t=1 never snaps.
+  float blurMix = uSweepOnly > 0.5 ? 0.0 : smoothstep(uRadius + 55.0, uRadius - 95.0, dist);
 
   // Section 4: Trace color split (R 1.08x, G 1.00x, B 0.92x)
   vec2 basePos = pos + bevelOffset;

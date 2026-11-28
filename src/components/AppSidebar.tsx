@@ -1,10 +1,12 @@
 import { LayoutDashboard, Carrot, Package, CalendarDays, Flame, Wallet, CheckSquare, CalendarCheck, Target, Lightbulb, Settings, Scale, LogOut, Kanban, BookOpen, ShoppingBag, Sparkles } from "@/components/icons/ModuleIcons";
+import { UserPlus } from "lucide-react";
 import { NavLink } from "@/components/NavLink";
 import { TravelIndicator } from "@/components/ui/travel-indicator";
 import { LangToggle } from "@/components/LangToggle";
+import { ThemeToggle } from "@/components/ThemeToggle";
 import { POINTS_FEATURE_ENABLED } from "@/lib/featureFlags";
 import { useLang } from "@/contexts/LanguageContext";
-import { useLocation } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
 import { useSettings } from "@/hooks/useData";
 import { useDemoMode } from "@/contexts/DemoModeContext";
@@ -32,8 +34,9 @@ export function AppSidebar() {
   const { state } = useSidebar();
   const collapsed = state === "collapsed";
   const location = useLocation();
+  const navigate = useNavigate();
   const { signOut } = useAuth();
-  const { isDemo } = useDemoMode();
+  const { isDemo, exitDemo } = useDemoMode();
   const { t } = useLang();
   const { data: settings } = useSettings();
   const hiddenFeatures = settings?.hidden_features || [];
@@ -88,20 +91,31 @@ export function AppSidebar() {
       data-shell-fixed="top"
       role="navigation"
       aria-label={t("主导航", "Main navigation")}
-      className={`isolate border-r border-border bg-background ${isDemo ? "md:top-10 md:h-[calc(100svh-2.5rem)]" : ""}`}
+      className="isolate border-r border-border bg-background"
     >
-      <SidebarHeader className="px-4 py-5 group-data-[collapsible=icon]:px-0 group-data-[collapsible=icon]:py-4">
-        <div className="flex items-center gap-3 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:gap-0">
-          {collapsed ? (
-            <img src="/v-life-icon.png" alt="V-Life" className="h-9 w-9 shrink-0 object-contain" />
-          ) : (
-            <>
-              <img src="/v-life-logo.webp" alt="V-Life" className="h-14 w-14 shrink-0 object-contain" />
-              <span className="text-[22px] font-bold leading-none text-foreground tracking-tight">
-                V-Life
-              </span>
-            </>
-          )}
+      <SidebarHeader className="p-0">
+        <div className="sidebar-brand" data-collapsed={collapsed ? "true" : "false"}>
+          <div className="sidebar-brand-mark">
+            <img
+              src="/v-life-logo.webp"
+              alt=""
+              aria-hidden={collapsed}
+              width={56}
+              height={56}
+              className="sidebar-brand-img sidebar-brand-img-full"
+            />
+            <img
+              src="/v-life-icon.png"
+              alt=""
+              aria-hidden={!collapsed}
+              width={56}
+              height={56}
+              className="sidebar-brand-img sidebar-brand-img-mini"
+            />
+          </div>
+          <span className="sidebar-brand-wordmark font-bold text-[22px] leading-none text-foreground">
+            V-Life
+          </span>
         </div>
       </SidebarHeader>
 
@@ -155,6 +169,9 @@ export function AppSidebar() {
             )}
           </SidebarMenuItem>
           <SidebarMenuItem>
+            <ThemeToggle collapsed={collapsed} />
+          </SidebarMenuItem>
+          <SidebarMenuItem>
             <LangToggle collapsed={collapsed} />
           </SidebarMenuItem>
           <SidebarMenuItem>
@@ -172,8 +189,20 @@ export function AppSidebar() {
               </NavLink>
             </SidebarMenuButton>
           </SidebarMenuItem>
-          {!isDemo && (
-            <SidebarMenuItem>
+          <SidebarMenuItem>
+            {isDemo ? (
+              <SidebarMenuButton
+                tooltip={t("去注册", "Sign up")}
+                onClick={() => {
+                  exitDemo();
+                  navigate("/auth", { replace: true });
+                }}
+                className="text-cat-blue hover:bg-muted hover:text-cat-blue transition-colors rounded-md font-medium"
+              >
+                <UserPlus className="h-4 w-4 shrink-0" />
+                {!collapsed && <span>{t("去注册", "Sign up")}</span>}
+              </SidebarMenuButton>
+            ) : (
               <SidebarMenuButton
                 tooltip={t("退出登录", "Log out")}
                 onClick={signOut}
@@ -182,8 +211,8 @@ export function AppSidebar() {
                 <LogOut className="h-4 w-4 shrink-0" />
                 {!collapsed && <span>{t("退出登录", "Log out")}</span>}
               </SidebarMenuButton>
-            </SidebarMenuItem>
-          )}
+            )}
+          </SidebarMenuItem>
         </SidebarMenu>
       </SidebarFooter>
     </Sidebar>

@@ -124,9 +124,14 @@ const TabsContent = React.forwardRef<
   React.ElementRef<typeof TabsPrimitive.Content>,
   React.ComponentPropsWithoutRef<typeof TabsPrimitive.Content>
 >(({ className, ...props }, ref) => {
-  const { direction } = React.useContext(TabsContext);
+  const { selected, direction } = React.useContext(TabsContext);
+  const isSelected = props.value === selected;
   const enterClass =
-    direction > 0 ? "continuity-slide-right" : direction < 0 ? "continuity-slide-left" : "";
+    isSelected && direction > 0
+      ? "continuity-slide-right"
+      : isSelected && direction < 0
+        ? "continuity-slide-left"
+        : "";
 
   return (
     <TabsPrimitive.Content

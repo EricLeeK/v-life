@@ -2,6 +2,7 @@ import { Heading, Paragraph } from "@/components/ui/typography";
 import { useState } from "react";
 import { ArrowUpRight, Moon, Sun } from "lucide-react";
 import { useTheme } from "next-themes";
+import { switchThemeWithTransition } from "@/lib/themeTransition";
 import { HairlineFigure } from "@/components/concepts/HairlineFigure";
 import { conceptCatalog } from "@/components/concepts/catalog";
 import { Button } from "@/components/ui/button";
@@ -21,8 +22,8 @@ export default function HairlineDesign() {
     <header className="design-masthead">
       <a href="/?design-state=populated" className="heading-font">V-Life</a>
       <span>Hairline · 界面设计试验</span>
-      <Button variant="ghost" size="icon" aria-label="切换明暗主题" onClick={() => setTheme(resolvedTheme === "dark" ? "light" : "dark")}>
-        {resolvedTheme === "dark" ? <Sun size={18} /> : <Moon size={18} />}
+      <Button variant="ghost" size="icon" aria-label="切换明暗主题" onClick={(e) => switchThemeWithTransition(setTheme, resolvedTheme === "dark" ? "light" : "dark", e.currentTarget)}>
+        {resolvedTheme === "dark" ? <Sun data-theme-icon="" size={18} /> : <Moon data-theme-icon="" size={18} />}
       </Button>
     </header>
     <section className="design-intro design-intro-catalog">

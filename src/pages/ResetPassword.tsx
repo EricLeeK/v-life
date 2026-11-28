@@ -1,20 +1,22 @@
+import { useEffect, useState, type CSSProperties } from "react";
+import { useNavigate } from "react-router-dom";
+import { AlertCircle, Eye, EyeOff, Loader2 } from "lucide-react";
 import { getErrorMessage } from "@/lib/errorMessage";
 import { useAuth } from "@/contexts/AuthContext";
-import { useState, useEffect } from "react";
-import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useToast } from "@/hooks/use-toast";
 import { useLang } from "@/contexts/LanguageContext";
+import { AuthShell } from "@/components/auth/AuthShell";
 
 export default function ResetPasswordPage() {
   const navigate = useNavigate();
   const { toast } = useToast();
   const { t } = useLang();
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const { user, recoveryUserId, finishRecovery } = useAuth();
   const ready = !!user && recoveryUserId === user.id;
@@ -49,42 +51,105 @@ export default function ResetPasswordPage() {
     }
   };
 
-  if (!ready || rejected) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-background p-4">
-        <Card className="w-full max-w-sm min-h-52">
-          <CardContent className="pt-6 text-center text-muted-foreground">
-            {waiting && !rejected
-              ? <p role="status">{t("正在验证重置链接…", "Verifying reset link…")}</p>
-              : <div className="space-y-4">
-                <p role="alert">{t("此重置链接未能通过验证，请重新申请。", "This reset link could not be verified. Request a new one.")}</p>
-                <Button onClick={() => navigate("/auth?mode=recover", { replace: true })}>{t("重新申请重置邮件", "Request another reset email")}</Button>
-              </div>}
-          </CardContent>
-        </Card>
-      </div>
-    );
-  }
-
   return (
-    <div className="min-h-screen flex items-center justify-center bg-background p-4">
-      <Card className="w-full max-w-sm min-h-52">
-        <CardHeader>
-          <CardTitle className="text-center">{t("设置新密码", "Set New Password")}</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <form onSubmit={handleReset} className="space-y-4">
-            <div className="space-y-2">
-              <Label htmlFor="new-password">{t("新密码", "New Password")}</Label>
-              <Input id="new-password" type="password" value={password} onChange={e => setPassword(e.target.value)} placeholder={t("至少6位", "At least 6 characters")} required minLength={6} />
+    <AuthShell>
+      <div
+        className="auth-console-card auth-enter w-full max-w-[424px] p-6 sm:p-8"
+        style={{ "--auth-delay": "20ms" } as CSSProperties}
+      >
+        {!ready || rejected ? (
+          <div className="min-h-40 flex flex-col items-center justify-center text-center">
+            {waiting && !rejected ? (
+              <div className="space-y-3">
+                <Loader2 className="h-6 w-6 animate-spin text-muted-foreground mx-auto" />
+                <p role="status" className="text-[14px] text-muted-foreground">
+                  {t("正在验证重置链接…", "Verifying reset link…")}
+                </p>
+              </div>
+            ) : (
+              <div className="space-y-4 w-full text-left">
+                <div className="space-y-1">
+                  <h1 className="font-display text-[22px] font-semibold tracking-tight text-foreground">
+                    {t("重置链接不可用", "Reset link unavailable")}
+                  </h1>
+                  <p className="text-[14px] text-muted-foreground">
+                    {t("链接可能已过期或已被使用。", "The link may have expired or already been used.")}
+                  </p>
+                </div>
+                <div className="rounded-xl bg-destructive/10 p-4 flex items-start gap-2.5 text-[14px] text-destructive">
+                  <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+                  <p role="alert" className="leading-relaxed">
+                    {t("此重置链接未能通过验证，请重新申请。", "This reset link could not be verified. Request a new one.")}
+                  </p>
+                </div>
+                <Button
+                  type="button"
+                  className="w-full h-11"
+                  onClick={() => navigate("/auth?mode=recover", { replace: true })}
+                >
+                  {t("重新申请重置邮件", "Request another reset email")}
+                </Button>
+              </div>
+            )}
+          </div>
+        ) : (
+          <div className="space-y-5">
+            <div className="space-y-1">
+              <h1 className="font-display text-[22px] font-semibold tracking-tight text-foreground">
+                {t("设置新密码", "Set New Password")}
+              </h1>
+              <p className="text-[14px] text-muted-foreground">
+                {t("为你的 V-Life 账号设置一个新的登录密码。", "Choose a new password for your V-Life account.")}
+              </p>
             </div>
-            {failure && <p role="alert" className="text-sm text-destructive">{failure}</p>}
-            <Button type="submit" className="w-full" disabled={loading}>
-              {loading ? t("重置中...", "Resetting...") : t("重置密码", "Reset Password")}
-            </Button>
-          </form>
-        </CardContent>
-      </Card>
-    </div>
+
+            <form onSubmit={handleReset} className="space-y-4">
+              <div className="space-y-1.5">
+                <Label htmlFor="new-password" className="text-[13px] font-medium text-foreground">
+                  {t("新密码", "New Password")}
+                </Label>
+                <div className="relative">
+                  <Input
+                    id="new-password"
+                    type={showPassword ? "text" : "password"}
+                    autoComplete="new-password"
+                    value={password}
+                    onChange={e => setPassword(e.target.value)}
+                    placeholder={t("至少 6 位字符", "At least 6 characters")}
+                    className="auth-input h-11 pr-11 text-base sm:text-sm"
+                    required
+                    minLength={6}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword(prev => !prev)}
+                    aria-label={
+                      showPassword
+                        ? t("隐藏密码", "Hide password")
+                        : t("显示密码", "Show password")
+                    }
+                    className="absolute right-1 top-1/2 -translate-y-1/2 inline-flex h-9 w-9 items-center justify-center rounded-lg text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+                  >
+                    {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                  </button>
+                </div>
+              </div>
+
+              {failure && (
+                <div className="rounded-xl bg-destructive/10 px-3.5 py-2.5 flex items-start gap-2.5 text-[13px] text-destructive">
+                  <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+                  <p role="alert" className="leading-snug">{failure}</p>
+                </div>
+              )}
+
+              <Button type="submit" className="w-full h-11 text-[14px] font-medium" disabled={loading}>
+                {loading && <Loader2 className="h-4 w-4 animate-spin" />}
+                {loading ? t("重置中…", "Resetting…") : t("重置密码", "Reset Password")}
+              </Button>
+            </form>
+          </div>
+        )}
+      </div>
+    </AuthShell>
   );
 }

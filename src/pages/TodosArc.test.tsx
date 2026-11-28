@@ -144,7 +144,6 @@ describe("Todos original Arc task controls", () => {
     expect(screen.queryByRole("button", { name: "收起分类: 个人技术博客" })).not.toBeInTheDocument();
     const research = screen.getByRole("button", {name:"收起分类: 科研"}).closest(".todo-fold") as HTMLElement;
     expect(within(research).getByRole("region", {name:"来自项目 · 毕业论文"})).toBeInTheDocument();
-    expect(within(research).getByRole("region", {name:"来自项目 · 可微分FEM框架"})).toBeInTheDocument();
     fireEvent.click(header);
     expect(category.querySelector(".todo-fold-list")).toHaveAttribute("inert");
     expect(header).toHaveAttribute("aria-expanded", "false");
@@ -155,8 +154,7 @@ describe("Todos original Arc task controls", () => {
     const life = screen.getByRole("button", {name:"收起分类: 生活"});
     const work = screen.getByRole("button", {name:"收起分类: 工作"});
     expect(within(life).getByTitle("已完成 1 项，共 5 项")).toHaveTextContent("1/5");
-    expect(within(work).getByTitle("已完成 2 项，共 8 项")).toHaveTextContent("2/8");
-    expect(within(screen.getByRole("button", {name:"收起分类: AI学习"})).getByTitle("已完成 0 项，共 8 项")).toHaveTextContent("0/8");
+    expect(within(work).getByTitle("已完成 2 项，共 9 项")).toHaveTextContent("2/9");
 
     const task = screen.getByRole("button", {name:"买日用品"}).closest(".space-y-2") as HTMLElement;
     fireEvent.click(within(task).getByRole("button", {name:"标记为已完成"}));
@@ -164,7 +162,7 @@ describe("Todos original Arc task controls", () => {
 
     fireEvent.click(screen.getByRole("button", {name:"展开项目: 个人技术博客"}));
     fireEvent.click(screen.getByRole("button", {name:"完成部署上线"}));
-    await waitFor(() => expect(within(work).getByTitle("已完成 3 项，共 8 项")).toHaveTextContent("3/8"));
+    await waitFor(() => expect(within(work).getByTitle("已完成 3 项，共 9 项")).toHaveTextContent("3/9"));
   });
 
   it("moves the original cards when the parent project changes category", () => {

@@ -1,0 +1,553 @@
+/* Welcome Landing Page — V-Life Soft Bento + Vitrum Hero & Holographic Pass + Real Product Showcase.
+   Built strictly on V-Life theme variables, Liquid Glass tokens, and Scroll-Driven Animations. */
+
+.welcome-root {
+  position: relative;
+  min-height: 100dvh;
+  overflow-x: clip;
+  background-color: hsl(var(--background));
+  color: hsl(var(--foreground));
+}
+
+/* ---------- Top Sticky Navigation ---------- */
+.welcome-header {
+  position: sticky;
+  top: 0;
+  z-index: 45;
+  backdrop-filter: blur(14px) saturate(140%);
+  -webkit-backdrop-filter: blur(14px) saturate(140%);
+  background-color: hsl(var(--background) / 0.76);
+  transition: background-color var(--duration-sm) var(--ease-out), box-shadow var(--duration-sm) var(--ease-out);
+}
+
+.welcome-header[data-scrolled="true"] {
+  background-color: hsl(var(--card) / 0.86);
+  box-shadow: 0 1px 0 var(--line);
+}
+
+.welcome-anchor-target {
+  scroll-margin-top: 76px;
+}
+
+/* ---------- Hero Stage: 3-Layer Spatial Depth (z:0 plate -> z:2 UI -> z:3 transparent acrylic) ---------- */
+.welcome-hero {
+  position: relative;
+  overflow: clip;
+  padding-top: clamp(2.5rem, 5vw, 4.5rem);
+  padding-bottom: clamp(5rem, 8.5vw, 7.5rem);
+}
+
+.welcome-hero-plate-wrap {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.welcome-hero-plate {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center bottom;
+  opacity: 0.94;
+  transition: opacity var(--duration-md) var(--ease-out);
+}
+
+.dark .welcome-hero-plate {
+  opacity: 0.26;
+  filter: saturate(1.15) brightness(0.52) contrast(1.08);
+}
+
+/* Clean upper air buffer so headline & nav always pass WCAG AA without muddy dark scrims */
+.welcome-hero-air {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background: linear-gradient(
+    180deg,
+    hsl(var(--background) / 0.92) 0%,
+    hsl(var(--background) / 0.78) 42%,
+    hsl(var(--background) / 0.12) 78%,
+    hsl(var(--background) / 0.35) 100%
+  );
+}
+
+.dark .welcome-hero-air {
+  background:
+    radial-gradient(60% 45% at 50% 18%, hsl(221 80% 56% / 0.14), transparent 72%),
+    linear-gradient(
+      180deg,
+      hsl(var(--background) / 0.94) 0%,
+      hsl(var(--background) / 0.82) 48%,
+      hsl(var(--background) / 0.65) 100%
+    );
+}
+
+.welcome-hero-ui {
+  position: relative;
+  z-index: 2;
+}
+
+/* Foreground translucent opal & frosted acrylic cutout overlapping lower corners */
+.welcome-hero-fg-wrap {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -14px;
+  height: clamp(150px, 22vw, 270px);
+  z-index: 3;
+  pointer-events: none;
+  display: flex;
+  justify-content: center;
+}
+
+.welcome-hero-fg {
+  width: min(1480px, 100%);
+  height: 100%;
+  object-fit: cover;
+  object-position: center bottom;
+}
+
+.dark .welcome-hero-fg {
+  opacity: 0.52;
+  filter: brightness(0.75) saturate(1.2);
+}
+
+/* Responsive fluid typography adhering to max <= 2.5x min (WCAG 1.4.4 200% zoom) */
+.welcome-h1 {
+  font-size: clamp(2rem, 1.25rem + 2.4vw, 3.6rem);
+  line-height: 1.14;
+  letter-spacing: -0.03em;
+  font-weight: 700;
+  text-wrap: balance;
+}
+
+.welcome-h2 {
+  font-size: clamp(1.625rem, 1.15rem + 1.5vw, 2.5rem);
+  line-height: 1.18;
+  letter-spacing: -0.025em;
+  font-weight: 700;
+  text-wrap: balance;
+}
+
+/* Liquid Glass opt-in surfaces floating over photographic / caustic art plates */
+.welcome-glass-surface {
+  background: var(--glass-inner-light), var(--glass-bg);
+  -webkit-backdrop-filter: var(--glass-filter);
+  backdrop-filter: var(--glass-filter);
+  box-shadow: var(--glass-edge), var(--glass-inner-glow);
+  color: var(--glass-ink);
+  transition: var(--glass-transition);
+}
+
+.welcome-glass-ink {
+  color: var(--glass-ink);
+}
+
+.welcome-glass-muted {
+  color: var(--glass-ink-2);
+}
+
+/* ---------- Section Spacing ---------- */
+.welcome-section {
+  padding-block: clamp(4.75rem, 8vw, 7.5rem);
+}
+
+/* ---------- Minimal 1px Hairline Underline Tabs ---------- */
+.welcome-tab-rail {
+  display: flex;
+  align-items: center;
+  gap: 1.5rem;
+  border-bottom: 1px solid var(--line-strong);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.welcome-tab-rail::-webkit-scrollbar {
+  display: none;
+}
+
+.welcome-tab-btn {
+  position: relative;
+  min-height: 44px;
+  padding: 0.5rem 0.125rem 0.75rem;
+  font-size: 0.9rem;
+  font-weight: 500;
+  color: hsl(var(--muted-foreground));
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color var(--duration-press) var(--ease-out);
+}
+
+.welcome-tab-btn:hover {
+  color: hsl(var(--foreground));
+}
+
+.welcome-tab-btn[aria-selected="true"] {
+  color: hsl(var(--foreground));
+  font-weight: 600;
+}
+
+.welcome-tab-btn[aria-selected="true"]::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 2px;
+  border-radius: 2px;
+  background-color: hsl(var(--cat-blue));
+}
+
+/* ---------- Product Poster & Screenshot Frames ---------- */
+.welcome-window-chrome {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 14px;
+  background-color: hsl(var(--muted) / 0.65);
+  border-bottom: 1px solid var(--line);
+}
+
+.welcome-chrome-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 9999px;
+  background-color: hsl(var(--foreground) / 0.14);
+}
+
+.welcome-poster-frame,
+.welcome-shot-frame {
+  position: relative;
+  overflow: hidden;
+  border-radius: 18px;
+  border: 1px solid var(--line-strong);
+  background-color: hsl(var(--card));
+  box-shadow:
+    0 18px 42px -22px rgb(15 23 42 / 0.14),
+    0 2px 10px -2px rgb(15 23 42 / 0.06);
+  transition: transform 240ms var(--ease-out), border-color 200ms var(--ease-out), box-shadow 240ms var(--ease-out);
+}
+
+.dark .welcome-poster-frame,
+.dark .welcome-shot-frame {
+  box-shadow:
+    0 20px 48px -20px rgb(0 0 0 / 0.55),
+    0 0 0 1px rgb(255 255 255 / 0.05);
+}
+
+.welcome-poster-frame:hover,
+.welcome-shot-frame:hover {
+  transform: translateY(-2px);
+  border-color: hsl(var(--cat-blue) / 0.45);
+}
+
+.welcome-zoom-hint {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 11px;
+  border-radius: 9999px;
+  font-size: 12px;
+  font-weight: 500;
+  color: #ffffff;
+  background-color: rgb(15 23 42 / 0.72);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  opacity: 0;
+  transform: translateY(4px);
+  transition: opacity 180ms var(--ease-out), transform 180ms var(--ease-out);
+  pointer-events: none;
+}
+
+.group:hover .welcome-zoom-hint,
+.group:focus-visible .welcome-zoom-hint {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.welcome-thumb-card {
+  padding: 8px;
+  border-radius: 13px;
+  border: 1px solid var(--line);
+  background-color: hsl(var(--card));
+  transition: border-color 180ms var(--ease-out), box-shadow 180ms var(--ease-out), transform 180ms var(--ease-out);
+}
+
+.welcome-thumb-card:hover {
+  border-color: var(--line-strong);
+  transform: translateY(-1px);
+}
+
+.welcome-thumb-card[data-active="true"] {
+  border-color: hsl(var(--cat-blue));
+  box-shadow: 0 0 0 1px hsl(var(--cat-blue) / 0.28);
+}
+
+/* ---------- M3 (M13): 100vw Full-Bleed Non-Linear Gradient Stage (V-Life Pass) ---------- */
+.welcome-root {
+  --in-oklab: ;
+}
+
+@supports (background: linear-gradient(in oklab, white, black)) {
+  .welcome-root {
+    --in-oklab: in oklab;
+  }
+}
+
+.welcome-fullbleed-band {
+  position: relative;
+  width: 100%;
+  overflow: clip;
+  padding-block: clamp(5.25rem, 8.5vw, 8rem);
+  color: #f8fafc;
+  background-color: #070b18;
+  background-image:
+    radial-gradient(
+      54% 72% at 76% 46%,
+      rgb(56 189 248 / 0.16) 0%,
+      rgb(37 99 235 / 0.22) 28%,
+      rgb(29 78 216 / 0.08) 54%,
+      transparent 76%
+    ),
+    radial-gradient(
+      48% 58% at 14% 12%,
+      rgb(99 102 241 / 0.18) 0%,
+      rgb(59 130 246 / 0.07) 42%,
+      transparent 72%
+    ),
+    radial-gradient(
+      52% 46% at 48% 106%,
+      rgb(14 165 233 / 0.12) 0%,
+      rgb(30 58 138 / 0.06) 44%,
+      transparent 74%
+    ),
+    linear-gradient(
+      138deg var(--in-oklab),
+      #060913 0%,
+      #0a1124 34%,
+      #0f1b3a 66%,
+      #080d1c 100%
+    );
+  border-top: 1px solid rgb(255 255 255 / 0.06);
+  border-bottom: 1px solid rgb(255 255 255 / 0.06);
+}
+
+/* ---------- Closing Twilight Card ---------- */
+.welcome-closing-card {
+  position: relative;
+  overflow: hidden;
+  border-radius: 24px;
+  background-color: #0d1836;
+  color: #ffffff;
+  box-shadow: var(--shadow-overlay);
+}
+
+.welcome-closing-plate {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+  z-index: 0;
+  opacity: 0.86;
+}
+
+.welcome-closing-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background: radial-gradient(
+    68% 82% at 50% 44%,
+    rgb(9 16 38 / 0.44) 0%,
+    rgb(9 16 38 / 0.28) 56%,
+    rgb(9 16 38 / 0.58) 100%
+  );
+}
+
+/* ---------- Native <dialog> Lightbox ---------- */
+.welcome-lightbox {
+  margin: auto;
+  padding: 0;
+  width: min(1160px, calc(100vw - 24px));
+  max-width: none;
+  border: 1px solid var(--line-strong);
+  border-radius: 18px;
+  background-color: hsl(var(--card));
+  color: hsl(var(--foreground));
+  box-shadow: 0 32px 80px -20px rgb(0 0 0 / 0.55);
+  overflow: hidden;
+}
+
+.welcome-lightbox::backdrop {
+  background-color: rgb(9 13 26 / 0.72);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+
+.welcome-lightbox-inner {
+  display: flex;
+  flex-direction: column;
+}
+
+/* ---------- AI Sandbox Sizing Overrides inside Welcome ---------- */
+@media (max-width: 640px) {
+  .welcome-root .ai-card-open .ai-card-textarea {
+    font-size: 16px;
+  }
+}
+
+.welcome-root .ai-pill-shell:not([data-open="true"]) {
+  width: min(332px, calc(100vw - 32px));
+}
+
+/* Deterministic 2-line open card height (121px) so Preset 1 wraps in full and open/close springs have 0px end-snap */
+.welcome-root .ai-pill-shell[data-open="true"] {
+  width: min(460px, calc(100vw - 24px));
+  height: 121px;
+  min-height: 0;
+  border-radius: 16px;
+}
+
+.welcome-root .ai-card-open {
+  width: 100%;
+  min-height: 0;
+  height: 121px;
+}
+
+.welcome-root .ai-card-input-wrap {
+  padding: 12px 16px 12px;
+  height: 68px;
+  min-height: 68px;
+  align-items: flex-start;
+}
+
+.welcome-root .ai-card-open .ai-card-textarea {
+  height: 44px;
+  min-height: 44px;
+  max-height: 44px;
+  line-height: 22px;
+  overflow-y: auto;
+}
+
+@keyframes welcome-item-enter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 6px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.welcome-item-enter {
+  animation: welcome-item-enter 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.welcome-tab-panel {
+  animation: welcome-item-enter 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes welcome-ai-pulse {
+  0% {
+    transform: scale(0.985);
+    box-shadow:
+      0 0 0 0 hsl(var(--cat-blue) / 0),
+      0 0 0 0 hsl(var(--cat-blue) / 0);
+  }
+  18% {
+    transform: scale(1.018);
+    box-shadow:
+      0 0 0 2px hsl(var(--cat-blue) / 0.9),
+      0 0 20px hsl(var(--cat-blue) / 0.3);
+  }
+  38% {
+    transform: scale(0.998);
+    box-shadow:
+      0 0 0 1.5px hsl(var(--cat-blue) / 0.45),
+      0 0 8px hsl(var(--cat-blue) / 0.14);
+  }
+  58% {
+    transform: scale(1.012);
+    box-shadow:
+      0 0 0 2px hsl(var(--cat-blue) / 0.78),
+      0 0 16px hsl(var(--cat-blue) / 0.24);
+  }
+  100% {
+    transform: scale(1);
+    box-shadow:
+      0 0 0 0 hsl(var(--cat-blue) / 0),
+      0 0 0 0 hsl(var(--cat-blue) / 0);
+  }
+}
+
+.welcome-ai-pulse {
+  position: relative;
+  z-index: 2;
+  animation: welcome-ai-pulse 1150ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .welcome-item-enter,
+  .welcome-tab-panel,
+  .welcome-ai-pulse {
+    animation: none;
+  }
+  .welcome-ai-pulse {
+    box-shadow: 0 0 0 2px hsl(var(--cat-blue) / 0.65);
+  }
+  .welcome-poster-frame:hover,
+  .welcome-shot-frame:hover,
+  .welcome-thumb-card:hover {
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  @supports ((animation-timeline: view()) and (animation-range: entry)) {
+    @keyframes welcome-fg-parallax {
+      from {
+        transform: translate3d(0, 38px, 0);
+      }
+      to {
+        transform: translate3d(0, -26px, 0);
+      }
+    }
+
+    @keyframes welcome-bg-parallax {
+      from {
+        transform: scale(1.04) translate3d(0, -18px, 0);
+      }
+      to {
+        transform: scale(1.04) translate3d(0, 24px, 0);
+      }
+    }
+
+    .welcome-hero {
+      view-timeline: --hero-stage;
+    }
+
+    .welcome-hero-plate {
+      animation: welcome-bg-parallax linear both;
+      animation-timeline: --hero-stage;
+      animation-range: entry 0% exit 100%;
+    }
+
+    .welcome-hero-fg {
+      animation: welcome-fg-parallax linear both;
+      animation-timeline: --hero-stage;
+      animation-range: entry 0% exit 100%;
+    }
+  }
+}

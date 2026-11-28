@@ -24,6 +24,13 @@ interface ShockwaveHaloOverlayProps {
   origin?: HaloOrigin;
   /** Optional palette override; defaults to Aurora. */
   palette?: HaloPaletteName;
+  /**
+   * "modal" (default, used by AIChatPanel): progressively blurs & tints behind the wave for modal handoff.
+   * "sweep" (used on /welcome): sweeps color rings, bend, split & glints without blurring/tinting the page.
+   */
+  mode?: "modal" | "sweep";
+  /** Optional className override (e.g. z-index below sticky header so toolbars stay clear). */
+  className?: string;
   /** Called once the wavefront clears the lower region (~24% progress) so UI content can float in. */
   onWaveReveal?: () => void;
   /** Called with wavefront radius/center in fallback mode so CSS backdrop-filter mask can sync. */
@@ -67,6 +74,8 @@ export function ShockwaveHaloOverlay({
   triggerId,
   origin = { kind: "bottom" },
   palette = "aurora",
+  mode = "modal",
+  className = "fixed inset-0 z-[52] h-full w-full pointer-events-none",
   onWaveReveal,
   onFallbackWaveProgress,
   onSweepComplete,
@@ -261,6 +270,7 @@ export function ShockwaveHaloOverlay({
       const uStrength = gl.getUniformLocation(prog, "uStrength");
       const uIsDark = gl.getUniformLocation(prog, "uIsDark");
       const uHasSnapshot = gl.getUniformLocation(prog, "uHasSnapshot");
+      const uSweepOnly = gl.getUniformLocation(prog, "uSweepOnly");
       const uRing0 = gl.getUniformLocation(prog, "uRing0");
       const uRing1 = gl.getUniformLocation(prog, "uRing1");
       const uRing2 = gl.getUniformLocation(prog, "uRing2");
@@ -284,6 +294,7 @@ export function ShockwaveHaloOverlay({
       gl.uniform2f(uSize, width, height);
       gl.uniform2f(uCenter, cx, cy);
       gl.uniform1f(uHasSnapshot, hasSnapshot ? 1.0 : 0.0);
+      gl.uniform1f(uSweepOnly, mode === "sweep" ? 1.0 : 0.0);
 
       canvas.style.display = "block";
       if (!hasSnapshot) {
@@ -383,14 +394,14 @@ export function ShockwaveHaloOverlay({
       }
       runningRef.current = false;
     };
-  }, [triggerId, palette]);
+  }, [triggerId, palette, mode]);
 
   return (
     <canvas
       ref={canvasRef}
       data-ai-overlay-root=""
       aria-hidden="true"
-      className="fixed inset-0 z-[52] h-full w-full pointer-events-none"
+      className={className}
       style={{ display: "none" }}
     />
   );

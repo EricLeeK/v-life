@@ -4,7 +4,7 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
-const source = resolve(root, "docs/hairline-ui/v2/figures");
+const source = resolve(root, "scripts/hairline/figures");
 const target = resolve(root, "src/components/concepts/generated");
 mkdirSync(target, { recursive: true });
 const names = readdirSync(source).filter(name => name.endsWith(".js")).sort();

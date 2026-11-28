@@ -166,9 +166,13 @@ describe("spatial continuity primitives", () => {
     render(<DemoTabs />);
     fireEvent.mouseDown(screen.getByRole("tab", { name: "第三项" }), { button: 0, ctrlKey: false });
     expect(screen.getByTestId("panel-third")).toHaveClass("continuity-slide-right");
+    expect(screen.getByTestId("panel-first")).not.toHaveClass("continuity-slide-right");
+    expect(screen.getByTestId("panel-first")).toHaveAttribute("hidden");
 
     fireEvent.mouseDown(screen.getByRole("tab", { name: "第一项" }), { button: 0, ctrlKey: false });
     expect(screen.getByTestId("panel-first")).toHaveClass("continuity-slide-left");
+    expect(screen.getByTestId("panel-third")).not.toHaveClass("continuity-slide-left");
+    expect(screen.getByTestId("panel-third")).toHaveAttribute("hidden");
   });
 
   it("updates FlipStage children synchronously without leaving ghost nodes in headless DOM", () => {

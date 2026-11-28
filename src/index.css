@@ -770,3 +770,297 @@ svg.lucide-trash-2, svg.lucide-trash2, svg.lucide-trash { color: hsl(var(--muted
 @media (prefers-reduced-motion: reduce) {
   .search-arrival { animation: none !important; outline: 2px solid hsl(var(--primary)); outline-offset: -2px; }
 }
+
+
+/* ============ Theme Switch View Transition (Feathered Radial Reveal + Defocus) ============ */
+@property --theme-reveal-progress {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html[data-theme-transitioning]::view-transition-old(root) {
+    background-color: var(--theme-reveal-old-bg, transparent);
+    animation: 0.42s cubic-bezier(0.23, 1, 0.32, 1) forwards vlife-theme-defocus;
+  }
+
+  html[data-theme-transitioning]::view-transition-new(root) {
+    -webkit-mask-image: radial-gradient(
+      circle at var(--theme-reveal-x, 50%) var(--theme-reveal-y, 50%),
+      #000 calc(var(--theme-reveal-progress) - 160px),
+      transparent var(--theme-reveal-progress)
+    );
+    mask-image: radial-gradient(
+      circle at var(--theme-reveal-x, 50%) var(--theme-reveal-y, 50%),
+      #000 calc(var(--theme-reveal-progress) - 160px),
+      transparent var(--theme-reveal-progress)
+    );
+    animation: 0.42s cubic-bezier(0.65, 0, 0.35, 1) forwards vlife-theme-reveal;
+  }
+
+  html[data-theme-transitioning]::view-transition-old(theme-toggle-icon),
+  html[data-theme-transitioning]::view-transition-new(theme-toggle-icon) {
+    animation-duration: 0.3s;
+    animation-timing-function: cubic-bezier(0.77, 0, 0.175, 1);
+  }
+
+  @keyframes vlife-theme-defocus {
+    from {
+      filter: blur(0px);
+    }
+    to {
+      filter: blur(8px);
+    }
+  }
+
+  @keyframes vlife-theme-reveal {
+    from {
+      --theme-reveal-progress: 0px;
+      opacity: 0.5;
+    }
+    to {
+      --theme-reveal-progress: var(--theme-reveal-r, 150vmax);
+      opacity: 1;
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-theme-transitioning]::view-transition-old(root),
+  html[data-theme-transitioning]::view-transition-new(root),
+  html[data-theme-transitioning]::view-transition-old(theme-toggle-icon),
+  html[data-theme-transitioning]::view-transition-new(theme-toggle-icon) {
+    animation: none;
+  }
+}
+
+
+/* ============ Sidebar Brand Collapse / Expand Choreography ============ */
+.sidebar-brand {
+  position: relative;
+  height: 84px;
+  padding-inline: 16px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  overflow: hidden;
+  user-select: none;
+}
+
+/* 56px shared optical container keeps vertical baseline locked so nav items never jump;
+   in 48px collapsed rail: center shifts 44px -> 24px (-20px) and scales 56px -> 36px (0.6428). */
+.sidebar-brand-mark {
+  position: relative;
+  width: 56px;
+  height: 56px;
+  flex-shrink: 0;
+  transform-origin: center center;
+  will-change: transform;
+  transform: translate3d(0, 0, 0) scale(1);
+  transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.sidebar-brand[data-collapsed="true"] .sidebar-brand-mark {
+  transform: translate3d(-20px, 0, 0) scale(0.6428);
+}
+
+.sidebar-brand-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+  will-change: opacity, transform, filter;
+}
+
+/* Full detailed logo: sharpens in staggered on expand, softens quickly on collapse so small details never muddy */
+.sidebar-brand-img-full {
+  opacity: 1;
+  transform: scale(1);
+  filter: blur(0px);
+  transition:
+    opacity 240ms cubic-bezier(0.22, 1, 0.36, 1) 40ms,
+    transform 260ms cubic-bezier(0.22, 1, 0.36, 1) 40ms,
+    filter 220ms cubic-bezier(0.22, 1, 0.36, 1) 40ms;
+}
+
+.sidebar-brand[data-collapsed="true"] .sidebar-brand-img-full {
+  opacity: 0;
+  transform: scale(0.9);
+  filter: blur(3px);
+  transition:
+    opacity 150ms cubic-bezier(0.4, 0, 1, 1) 0ms,
+    transform 170ms cubic-bezier(0.4, 0, 1, 1) 0ms,
+    filter 150ms cubic-bezier(0.4, 0, 1, 1) 0ms;
+}
+
+/* Compact emblem: vanishes briskly on expand, sharpens cleanly as the mark settles into 36px center */
+.sidebar-brand-img-mini {
+  opacity: 0;
+  transform: scale(1.06);
+  filter: blur(2.5px);
+  transition:
+    opacity 150ms cubic-bezier(0.4, 0, 1, 1) 0ms,
+    transform 160ms cubic-bezier(0.4, 0, 1, 1) 0ms,
+    filter 150ms cubic-bezier(0.4, 0, 1, 1) 0ms;
+}
+
+.sidebar-brand[data-collapsed="true"] .sidebar-brand-img-mini {
+  opacity: 1;
+  transform: scale(1);
+  filter: blur(0px);
+  transition:
+    opacity 240ms cubic-bezier(0.22, 1, 0.36, 1) 50ms,
+    transform 260ms cubic-bezier(0.22, 1, 0.36, 1) 50ms,
+    filter 220ms cubic-bezier(0.22, 1, 0.36, 1) 50ms;
+}
+
+/* Asymmetric wordmark: exits BEFORE the shrinking rail reaches the letters; enters AFTER space opens */
+.sidebar-brand-wordmark {
+  white-space: nowrap;
+  flex-shrink: 0;
+  letter-spacing: -0.02em;
+  will-change: opacity, transform, filter, letter-spacing;
+  opacity: 1;
+  transform: translate3d(0, 0, 0) scale(1);
+  filter: blur(0px);
+  transition:
+    opacity 240ms cubic-bezier(0.22, 1, 0.36, 1) 90ms,
+    transform 260ms cubic-bezier(0.22, 1, 0.36, 1) 90ms,
+    filter 240ms cubic-bezier(0.22, 1, 0.36, 1) 90ms,
+    letter-spacing 260ms cubic-bezier(0.22, 1, 0.36, 1) 90ms;
+}
+
+.sidebar-brand[data-collapsed="true"] .sidebar-brand-wordmark {
+  opacity: 0;
+  transform: translate3d(-14px, 0, 0) scale(0.94);
+  filter: blur(4px);
+  letter-spacing: -0.05em;
+  pointer-events: none;
+  transition:
+    opacity 95ms cubic-bezier(0.22, 1, 0.36, 1) 0ms,
+    transform 115ms cubic-bezier(0.22, 1, 0.36, 1) 0ms,
+    filter 95ms cubic-bezier(0.22, 1, 0.36, 1) 0ms,
+    letter-spacing 110ms cubic-bezier(0.22, 1, 0.36, 1) 0ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sidebar-brand-mark,
+  .sidebar-brand-img-full,
+  .sidebar-brand-img-mini,
+  .sidebar-brand-wordmark {
+    transition: none !important;
+    filter: none !important;
+  }
+}
+
+
+/* ============ Guest Tour Floating Acrylic Pill & Expand/Collapse Morph ============ */
+.demo-acrylic-pill {
+  background: linear-gradient(180deg, rgb(232 237 246 / 0.84), rgb(221 227 239 / 0.78));
+  -webkit-backdrop-filter: blur(22px) saturate(165%);
+  backdrop-filter: blur(22px) saturate(165%);
+  border: 1px solid rgb(15 23 42 / 0.14);
+  box-shadow:
+    inset 0 1.5px 0 rgb(255 255 255 / 0.82),
+    inset 0 -1px 0 rgb(15 23 42 / 0.06),
+    0 4px 12px -2px rgb(15 23 42 / 0.1),
+    0 18px 42px -10px rgb(15 23 42 / 0.22);
+}
+
+.dark .demo-acrylic-pill {
+  background: linear-gradient(180deg, rgb(58 65 82 / 0.82), rgb(45 51 66 / 0.78));
+  -webkit-backdrop-filter: blur(22px) saturate(160%);
+  backdrop-filter: blur(22px) saturate(160%);
+  border: 1px solid rgb(255 255 255 / 0.22);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.28),
+    inset 0 -1px 0 rgb(0 0 0 / 0.3),
+    0 8px 20px -4px rgb(0 0 0 / 0.45),
+    0 22px 48px -10px rgb(0 0 0 / 0.72);
+}
+
+.demo-acrylic-shell {
+  border-radius: 20px;
+  will-change: width, height, border-radius;
+  transition:
+    width 340ms cubic-bezier(0.22, 1, 0.36, 1),
+    height 340ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-radius 340ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 200ms var(--ease-out, ease),
+    box-shadow 200ms var(--ease-out, ease);
+}
+
+.demo-acrylic-shell[data-minimized="true"] {
+  border-radius: 18px;
+}
+
+.demo-acrylic-full,
+.demo-acrylic-mini {
+  will-change: opacity, transform, filter;
+}
+
+/* Expanded card: arrives gently staggered after shell opens; exits fast before shell shrinks */
+.demo-acrylic-full {
+  opacity: 1;
+  transform: translate3d(0, 0, 0) scale(1);
+  filter: blur(0px);
+  pointer-events: auto;
+  transition:
+    opacity 240ms cubic-bezier(0.22, 1, 0.36, 1) 70ms,
+    transform 280ms cubic-bezier(0.22, 1, 0.36, 1) 70ms,
+    filter 240ms cubic-bezier(0.22, 1, 0.36, 1) 70ms;
+}
+
+.demo-acrylic-shell[data-minimized="true"] .demo-acrylic-full {
+  opacity: 0;
+  transform: translate3d(6px, 4px, 0) scale(0.94);
+  filter: blur(4px);
+  pointer-events: none;
+  transition:
+    opacity 130ms cubic-bezier(0.4, 0, 1, 1) 0ms,
+    transform 150ms cubic-bezier(0.4, 0, 1, 1) 0ms,
+    filter 130ms cubic-bezier(0.4, 0, 1, 1) 0ms;
+}
+
+/* Minimized pill: disappears fast when expanding; sharpens in cleanly when collapsed */
+.demo-acrylic-mini {
+  opacity: 0;
+  transform: translate3d(-4px, 0, 0) scale(0.9);
+  filter: blur(3px);
+  pointer-events: none;
+  transition:
+    opacity 110ms cubic-bezier(0.4, 0, 1, 1) 0ms,
+    transform 130ms cubic-bezier(0.4, 0, 1, 1) 0ms,
+    filter 110ms cubic-bezier(0.4, 0, 1, 1) 0ms;
+}
+
+.demo-acrylic-shell[data-minimized="true"] .demo-acrylic-mini {
+  opacity: 1;
+  transform: translate3d(0, 0, 0) scale(1);
+  filter: blur(0px);
+  pointer-events: auto;
+  transition:
+    opacity 220ms cubic-bezier(0.22, 1, 0.36, 1) 90ms,
+    transform 260ms cubic-bezier(0.22, 1, 0.36, 1) 90ms,
+    filter 220ms cubic-bezier(0.22, 1, 0.36, 1) 90ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .demo-acrylic-shell,
+  .demo-acrylic-full,
+  .demo-acrylic-mini {
+    transition: none !important;
+    filter: none !important;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .demo-acrylic-pill {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    background: hsl(var(--card));
+  }
+}

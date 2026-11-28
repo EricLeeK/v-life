@@ -350,22 +350,6 @@
 
 .ai-card-send-btn {
   margin-left: auto;
-  width: 32px;
-  height: 32px;
-  border-radius: 999px;
-  border: 0;
-  background: hsl(var(--action));
-  color: hsl(var(--action-foreground));
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  transition: opacity 140ms ease, background-color 140ms ease;
-}
-
-.ai-card-send-btn:disabled {
-  opacity: 0.35;
-  cursor: not-allowed;
 }
 
 .ai-card-mode-chip {

@@ -24,4 +24,6 @@ export {
   Scale,
   TrendingDown,
   Languages,
+  Sun,
+  Moon,
 } from "./lucideBridge";

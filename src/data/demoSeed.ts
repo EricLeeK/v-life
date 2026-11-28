@@ -8,10 +8,27 @@ import type { Tables } from "@/integrations/supabase/types";
 const DEMO_USER = "demo-00000000-0000-0000-0000-000000000001";
 const SETTINGS_ID = "demo-10000000-0000-0000-0000-000000000001";
 
+/** Shifts authored YYYY-MM-DD / ISO date fields so demo records stay anchored to the visitor's today. */
+function shiftDemoDates<T extends Record<string, unknown>>(rows: T[], authoredFor: string): T[] {
+  const now = new Date();
+  const local = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const [y, m, d] = authoredFor.split("-").map(Number);
+  const offset = Math.round((local.getTime() - new Date(y, m - 1, d).getTime()) / 86_400_000);
+  const shift = (value: string) => {
+    const [yy, mm, dd] = value.slice(0, 10).split("-").map(Number);
+    const next = new Date(yy, mm - 1, dd + offset);
+    const day = `${next.getFullYear()}-${String(next.getMonth() + 1).padStart(2, "0")}-${String(next.getDate()).padStart(2, "0")}`;
+    return day + value.slice(10);
+  };
+  return rows.map((row) => Object.fromEntries(Object.entries(row).map(([key, value]) => [
+    key,
+    typeof value === "string" && /^\d{4}-\d{2}-\d{2}/.test(value) && /date|_at$/.test(key) ? shift(value) : value,
+  ])) as T);
+}
+
 // Schedule event IDs are now generated dynamically per date
 
 // Project UUIDs
-const PROJ_FEM = "demo-30000000-0000-0000-0000-000000000001";
 const PROJ_BLOG = "demo-30000000-0000-0000-0000-000000000002";
 const PROJ_THESIS = "demo-30000000-0000-0000-0000-000000000003";
 
@@ -19,17 +36,6 @@ const PROJ_THESIS = "demo-30000000-0000-0000-0000-000000000003";
 const COURSE_DL = "demo-60000000-0000-0000-0000-000000000001";
 const COURSE_PROB = "demo-60000000-0000-0000-0000-000000000002";
 
-// Task tag UUIDs
-const TAG_URGENT = "demo-40000000-0000-0000-0000-000000000001";
-const TAG_INPROG = "demo-40000000-0000-0000-0000-000000000002";
-const TAG_REVIEW = "demo-40000000-0000-0000-0000-000000000003";
-const TAG_DONE = "demo-40000000-0000-0000-0000-000000000004";
-
-// Project task UUIDs (FEM project)
-const TASK_FEM_AUTODIFF = "demo-50000000-0000-0000-0000-000000000001";
-const TASK_FEM_TESTS = "demo-50000000-0000-0000-0000-000000000002";
-const TASK_FEM_SURVEY = "demo-50000000-0000-0000-0000-000000000003";
-const TASK_FEM_MESH = "demo-50000000-0000-0000-0000-000000000004";
 // Blog project
 const TASK_BLOG_SETUP = "demo-50000000-0000-0000-0000-000000000005";
 const TASK_BLOG_ARTICLE = "demo-50000000-0000-0000-0000-000000000006";
@@ -75,7 +81,7 @@ const SHOP_COUPON_SLEEP = "demo-si000000-0000-0000-0000-000000000017";
 const GACHA_PITY_ID = "demo-gp000000-0000-0000-0000-000000000001";
 
 // ============ Settings ============
-export const demoSettings = {
+export const demoSettings = shiftDemoDates([{
   id: SETTINGS_ID,
   user_id: DEMO_USER,
   display_name: "小明",
@@ -99,27 +105,62 @@ export const demoSettings = {
   timezone: "Asia/Tokyo",
   day_start_hour: 0,
   custom_thought_tags: null,
-  hidden_features: [] as string[],
+  hidden_features: ["weight-loss", "fortune"] as string[],
   fortune_profile: null as Record<string, unknown> | null,
   app_focus_mode: "full",
   created_at: "2026-04-01T00:00:00+09:00",
   updated_at: "2026-05-08T00:00:00+09:00",
-};
+}], "2026-05-08")[0];
 
 // ============ Schedule Events (dynamic — relative to current date) ============
-// Weekday class schedule: day-of-week (0=Sun..6=Sat) → events
-const WEEKDAY_CLASSES: Record<number, Array<{ idSuffix: string; title: string; startHour: number; endHour: number; color: string; notes: string | null }>> = {
-  1: [{ idSuffix: "math1", title: "高等数学 I", startHour: 9, endHour: 10.5, color: "#5b88b5", notes: "講義室 A301" }],
-  2: [{ idSuffix: "dl1", title: "深度学习研讨", startHour: 14, endHour: 16, color: "#5b88b5", notes: "研讨室 B205" }],
-  3: [{ idSuffix: "math2", title: "高等数学 II", startHour: 9, endHour: 10.5, color: "#5b88b5", notes: "講義室 A301" }],
-  4: [{ idSuffix: "dl2", title: "深度学习研讨", startHour: 14, endHour: 16, color: "#5b88b5", notes: "研讨室 B205" }],
-  5: [
-    { idSuffix: "math3", title: "高等数学 III", startHour: 9, endHour: 10.5, color: "#5b88b5", notes: "講義室 A301" },
-    { idSuffix: "meeting", title: "导师组会", startHour: 14, endHour: 16, color: "#8b7bb8", notes: "汇报FEM项目进展" },
-  ],
+type DemoScheduleSlot = {
+  idSuffix: string;
+  title: string;
+  startHour: number;
+  startMinute: number;
+  endHour: number;
+  endMinute: number;
+  importance: "normal" | "important";
+  color: string;
+  notes: string | null;
 };
-const WEEKDAY_GYM_NOTES: Record<number, string> = {
-  1: "腿部训练", 2: "背部+二头", 3: "肩部+核心", 4: "有氧+拉伸", 5: "胸部+三头",
+
+const WEEKLY_SCHEDULE_PLAN: Record<number, DemoScheduleSlot[]> = {
+  1: [
+    { idSuffix: "math1", title: "高等数学 I", startHour: 9, startMinute: 30, endHour: 11, endMinute: 0, importance: "important", color: "#5b88b5", notes: "講義室 A301" },
+    { idSuffix: "fem-pr", title: "算法代码评审", startHour: 14, startMinute: 0, endHour: 15, endMinute: 30, importance: "normal", color: "#5a9da8", notes: "GitHub PR #42" },
+    { idSuffix: "gym-leg", title: "力量训练 · 腿部", startHour: 18, startMinute: 30, endHour: 19, endMinute: 30, importance: "normal", color: "#d17847", notes: "深蹲 + 拉伸" },
+  ],
+  2: [
+    { idSuffix: "paper", title: "论文文献精读", startHour: 10, startMinute: 0, endHour: 11, endMinute: 30, importance: "normal", color: "#5a9da8", notes: "UniNDM 核心公式" },
+    { idSuffix: "dl1", title: "深度学习研讨", startHour: 14, startMinute: 0, endHour: 16, endMinute: 0, importance: "important", color: "#5b88b5", notes: "研讨室 B205" },
+    { idSuffix: "grocery", title: "采购本周食材", startHour: 19, startMinute: 0, endHour: 20, endMinute: 0, importance: "normal", color: "#5b8c44", notes: "补充蔬菜与奶制品" },
+  ],
+  3: [
+    { idSuffix: "design", title: "产品设计走查", startHour: 9, startMinute: 30, endHour: 11, endMinute: 0, importance: "normal", color: "#8b7bb8", notes: "确认视觉细节" },
+    { idSuffix: "blog", title: "博客部署联调", startHour: 14, startMinute: 30, endHour: 16, endMinute: 0, importance: "normal", color: "#5a9da8", notes: "Vercel + 自定义域名" },
+    { idSuffix: "run", title: "户外慢跑 5km", startHour: 18, startMinute: 0, endHour: 19, endMinute: 0, importance: "normal", color: "#d17847", notes: "公园河畔跑道" },
+  ],
+  4: [
+    { idSuffix: "budget", title: "月度预算复盘", startHour: 10, startMinute: 0, endHour: 11, endMinute: 0, importance: "normal", color: "#a89060", notes: "核对多币种汇率" },
+    { idSuffix: "dl2", title: "深度学习研讨", startHour: 14, startMinute: 0, endHour: 16, endMinute: 0, importance: "important", color: "#5b88b5", notes: "研讨室 B205" },
+    { idSuffix: "english", title: "英语口语练习", startHour: 19, startMinute: 30, endHour: 20, endMinute: 30, importance: "normal", color: "#c96b8b", notes: "学术报告演练" },
+  ],
+  5: [
+    { idSuffix: "meeting", title: "导师组会汇报", startHour: 9, startMinute: 30, endHour: 11, endMinute: 0, importance: "important", color: "#8b7bb8", notes: "汇报研究进展" },
+    { idSuffix: "cuda", title: "CUDA 算子压测", startHour: 14, startMinute: 0, endHour: 16, endMinute: 0, importance: "normal", color: "#5b88b5", notes: "对比吞吐与显存" },
+    { idSuffix: "stretch", title: "核心拉伸训练", startHour: 18, startMinute: 30, endHour: 19, endMinute: 30, importance: "normal", color: "#d17847", notes: "健身房" },
+  ],
+  6: [
+    { idSuffix: "coffee", title: "手冲咖啡周复盘", startHour: 10, startMinute: 30, endHour: 11, endMinute: 30, importance: "normal", color: "#a89060", notes: "梳理下周重点" },
+    { idSuffix: "museum", title: "美术馆建筑特展", startHour: 14, startMinute: 30, endHour: 16, endMinute: 30, importance: "normal", color: "#c96b8b", notes: "提前预约入场" },
+    { idSuffix: "dinner", title: "和朋友聚餐", startHour: 18, startMinute: 30, endHour: 20, endMinute: 30, importance: "normal", color: "#8b7bb8", notes: "居酒屋预约" },
+  ],
+  0: [
+    { idSuffix: "cycling", title: "晨间骑行 15km", startHour: 10, startMinute: 0, endHour: 11, endMinute: 30, importance: "normal", color: "#d17847", notes: "河岸绿道" },
+    { idSuffix: "video", title: "视频通话 彤彤", startHour: 15, startMinute: 0, endHour: 16, endMinute: 0, importance: "normal", color: "#c96b8b", notes: null },
+    { idSuffix: "plan", title: "整理下周待办", startHour: 20, startMinute: 0, endHour: 21, endMinute: 0, importance: "normal", color: "#5b8c44", notes: "清理过期事项" },
+  ],
 };
 
 function fmt(d: Date, hour: number, minute = 0): string {
@@ -141,69 +182,27 @@ function generateScheduleEvents(): Tables<"schedule_events">[] {
     d.setDate(mon.getDate() + dayOffset);
     const dayOfWeek = d.getDay();
     const dateStr = d.toISOString().split("T")[0];
-    const isWeekend = dayOfWeek === 0 || dayOfWeek === 6;
     const created = `${dateStr}T00:00:00+09:00`;
 
-    // Wake up
-    const wakeHour = isWeekend ? 9 : 7;
-    events.push({
-      id: `demo-se-wake-${dateStr}`, title: "起床",
-      start_time: fmt(d, wakeHour), end_time: fmt(d, wakeHour, 30),
-      importance: "normal", status: "confirmed", color: "#5b8c44", notes: null,
-      project_task_id: null, todo_id: null, parent_event_id: null, recurrence: null, created_at: created, updated_at: created, user_id: DEMO_USER,
-    });
-
-    if (isWeekend) {
-      // Weekend: just wake + sleep; Saturday has dinner with friends
-      if (dayOfWeek === 6) {
-        events.push({
-          id: `demo-se-dinner-${dateStr}`, title: "和朋友聚餐",
-          start_time: fmt(d, 18), end_time: fmt(d, 20),
-          importance: "normal", status: "confirmed", color: "#8b7bb8", notes: "札幌站附近",
-          project_task_id: null, todo_id: null, parent_event_id: null, recurrence: null, created_at: created, updated_at: created, user_id: DEMO_USER,
-        });
-      }
-      if (dayOfWeek === 0) {
-        events.push({
-          id: `demo-se-video-${dateStr}`, title: "视频通话 彤彤",
-          start_time: fmt(d, 15), end_time: fmt(d, 16),
-          importance: "normal", status: "confirmed", color: "#8b7bb8", notes: null,
-          project_task_id: null, todo_id: null, parent_event_id: null, recurrence: null, created_at: created, updated_at: created, user_id: DEMO_USER,
-        });
-      }
-    } else {
-      // Weekday: lunch, classes, gym, sleep
+    for (const item of WEEKLY_SCHEDULE_PLAN[dayOfWeek] ?? []) {
       events.push({
-        id: `demo-se-lunch-${dateStr}`, title: "午餐",
-        start_time: fmt(d, 12), end_time: fmt(d, 12, 45),
-        importance: "normal", status: "confirmed", color: "#5b8c44", notes: null,
-        project_task_id: null, todo_id: null, parent_event_id: null, recurrence: null, created_at: created, updated_at: created, user_id: DEMO_USER,
-      });
-      for (const cls of WEEKDAY_CLASSES[dayOfWeek] ?? []) {
-        events.push({
-          id: `demo-se-${cls.idSuffix}-${dateStr}`, title: cls.title,
-          start_time: fmt(d, Math.floor(cls.startHour), (cls.startHour % 1) * 60),
-          end_time: fmt(d, Math.floor(cls.endHour), (cls.endHour % 1) * 60),
-          importance: "important", status: "confirmed", color: cls.color, notes: cls.notes,
-          project_task_id: null, todo_id: null, parent_event_id: null, recurrence: null, created_at: created, updated_at: created, user_id: DEMO_USER,
-        });
-      }
-      events.push({
-        id: `demo-se-gym-${dateStr}`, title: "健身",
-        start_time: fmt(d, 17), end_time: fmt(d, 18),
-        importance: "normal", status: "confirmed", color: "#d17847",
-        notes: WEEKDAY_GYM_NOTES[dayOfWeek] ?? null,
-        project_task_id: null, todo_id: null, parent_event_id: null, recurrence: null, created_at: created, updated_at: created, user_id: DEMO_USER,
+        id: `demo-se-${item.idSuffix}-${dateStr}`,
+        title: item.title,
+        start_time: fmt(d, item.startHour, item.startMinute),
+        end_time: fmt(d, item.endHour, item.endMinute),
+        importance: item.importance,
+        status: "confirmed",
+        color: item.color,
+        notes: item.notes,
+        project_task_id: null,
+        todo_id: null,
+        parent_event_id: null,
+        recurrence: null,
+        created_at: created,
+        updated_at: created,
+        user_id: DEMO_USER,
       });
     }
-
-    // Sleep (every day)
-    events.push({
-      id: `demo-se-sleep-${dateStr}`, title: "睡觉",
-      start_time: fmt(d, 23), end_time: fmt(d, 23, 30),
-      importance: "normal", status: "confirmed", color: "#5b8c44", notes: null,
-      project_task_id: null, todo_id: null, parent_event_id: null, recurrence: null, created_at: created, updated_at: created, user_id: DEMO_USER,
-    });
   }
   return events;
 }
@@ -212,7 +211,7 @@ export const demoScheduleEvents = generateScheduleEvents();
 
 // ============ Finance Records ============
 const FX = 0.048;
-export const demoFinanceRecords = [
+export const demoFinanceRecords = shiftDemoDates([
   // Rent (April)
   { id: "demo-f0000000-0000-0000-0000-000000000001", name: "四月房租", amount: 35000, amount_cny: Math.round(35000 * FX * 100) / 100, currency: "JPY", exchange_rate: FX, category: "住房", date: "2026-04-01", notes: null, created_at: "2026-04-01T10:00:00+09:00", updated_at: "2026-04-01T10:00:00+09:00", user_id: DEMO_USER },
   // Rent (May)
@@ -252,7 +251,7 @@ export const demoFinanceRecords = [
   { id: "demo-f0000000-0000-0000-0000-000000000025", name: "健身房月卡", amount: 8800, amount_cny: Math.round(8800 * FX * 100) / 100, currency: "JPY", exchange_rate: FX, category: "娱乐", date: "2026-04-01", notes: "Anytime Fitness", created_at: "2026-04-01T11:00:00+09:00", updated_at: "2026-04-01T11:00:00+09:00", user_id: DEMO_USER },
   // Gift for 彤彤
   { id: "demo-f0000000-0000-0000-0000-000000000026", name: "生日礼物", amount: 5800, amount_cny: Math.round(5800 * FX * 100) / 100, currency: "JPY", exchange_rate: FX, category: "日用", date: "2026-04-15", notes: "给彤彤的生日礼物", created_at: "2026-04-15T10:00:00+09:00", updated_at: "2026-04-15T10:00:00+09:00", user_id: DEMO_USER },
-];
+], "2026-05-05");
 
 // ============ Calorie Records (dynamic — last 14 days) ============
 const BREAKFAST_OPTIONS = [
@@ -313,27 +312,14 @@ export const demoCalorieRecords = generateCalorieRecords();
 // until a demo-mode drag writes explicit indexes.
 type DemoTodo = Omit<Tables<"todos">, "sort_order"> & { sort_order?: number };
 export const demoTodos: DemoTodo[] = [
-  // AI学习 Category Tasks matching screenshot
-  { id: "demo-t-ai-01", title: "Multi-agent PDE solving system - LEAP", detail: null, importance: "urgent", category: "AI学习", is_completed: false, is_archived: false, created_at: "2026-05-08T10:00:00+09:00", updated_at: "2026-05-08T10:00:00+09:00", user_id: DEMO_USER },
-  { id: "demo-t-ai-02", title: "秋招 agent 或者自动化开发", detail: null, importance: "important", category: "AI学习", is_completed: false, is_archived: false, created_at: "2026-05-07T10:00:00+09:00", updated_at: "2026-05-07T10:00:00+09:00", user_id: DEMO_USER },
-  { id: "demo-t-ai-03", title: "粗读 UniNDM: A Unified Noise-driven Detection 论文", detail: null, importance: "important", category: "AI学习", is_completed: false, is_archived: false, created_at: "2026-05-06T10:00:00+09:00", updated_at: "2026-05-06T10:00:00+09:00", user_id: DEMO_USER },
-  { id: "demo-t-ai-04", title: "ARIS 面试HTML", detail: null, importance: "important", category: "AI学习", is_completed: false, is_archived: false, created_at: "2026-05-05T10:00:00+09:00", updated_at: "2026-05-05T10:00:00+09:00", user_id: DEMO_USER },
-  { id: "demo-t-ai-04-sub-1", parent_id: "demo-t-ai-04", title: "Self-Evolving Agents (Ctx2Skill / Native Evolution / A²RD / Voyager / Reflexion / STaR)", detail: "核心框架与架构演进", importance: "important", category: "AI学习", is_completed: true, is_archived: false, created_at: "2026-05-05T10:05:00+09:00", updated_at: "2026-05-05T10:05:00+09:00", user_id: DEMO_USER },
-  { id: "demo-t-ai-04-sub-2", parent_id: "demo-t-ai-04", title: "Agentic RL (AgentTuning / ToolRL / RAGEN / WebRL / SWE-RL / GRPO for tool use)", detail: "工具调用的强化学习微调", importance: "important", category: "AI学习", is_completed: true, is_archived: false, created_at: "2026-05-05T10:10:00+09:00", updated_at: "2026-05-05T10:10:00+09:00", user_id: DEMO_USER },
-  { id: "demo-t-ai-04-sub-3", parent_id: "demo-t-ai-04", title: "Multi-Agent & Long-Horizon (CAMEL / AutoGen / MetaGPT / MoA / Debate / MemGPT / LATS)", detail: "多智能体长流程协作", importance: "important", category: "AI学习", is_completed: true, is_archived: false, created_at: "2026-05-05T10:15:00+09:00", updated_at: "2026-05-05T10:15:00+09:00", user_id: DEMO_USER },
-  { id: "demo-t-ai-04-sub-4", parent_id: "demo-t-ai-04", title: "Agent Foundations (ReAct / MCP / A2A / SWE-bench / GAIA / OSWorld)", detail: "Agent 基准测试与通信协议", importance: "important", category: "AI学习", is_completed: true, is_archived: false, created_at: "2026-05-05T10:20:00+09:00", updated_at: "2026-05-05T10:20:00+09:00", user_id: DEMO_USER },
-  { id: "demo-t-ai-05", title: "学习Hello Agent", detail: null, importance: "important", category: "AI学习", is_completed: false, is_archived: false, created_at: "2026-05-04T10:00:00+09:00", updated_at: "2026-05-04T10:00:00+09:00", user_id: DEMO_USER },
-  { id: "demo-t-ai-06", title: "LLM - MC wiki", detail: null, importance: "important", category: "AI学习", is_completed: false, is_archived: false, created_at: "2026-05-03T10:00:00+09:00", updated_at: "2026-05-03T10:00:00+09:00", user_id: DEMO_USER },
-  { id: "demo-t-ai-07", title: "JAX-FEM-Geo 项目", detail: null, importance: "normal", category: "AI学习", is_completed: false, is_archived: false, created_at: "2026-05-02T10:00:00+09:00", updated_at: "2026-05-02T10:00:00+09:00", user_id: DEMO_USER },
-  { id: "demo-t-ai-08", title: "迭代 HTML artifacts 技能", detail: null, importance: "normal", category: "AI学习", is_completed: false, is_archived: false, created_at: "2026-05-01T10:00:00+09:00", updated_at: "2026-05-01T10:00:00+09:00", user_id: DEMO_USER },
-
   // General Todos
   { id: "demo-t0000000-0000-0000-0000-000000000001", title: "提交论文初稿", detail: "第三章实验部分需要完善", importance: "urgent", category: "学习", is_completed: false, is_archived: false, created_at: "2026-04-20T10:00:00+09:00", updated_at: "2026-05-08T00:00:00+09:00", user_id: DEMO_USER },
   { id: "demo-t0000000-0000-0000-0000-000000000002", title: "买日用品", detail: "洗衣液、牙膏、纸巾", importance: "normal", category: "生活", is_completed: false, is_archived: false, created_at: "2026-05-05T10:00:00+09:00", updated_at: "2026-05-05T10:00:00+09:00", user_id: DEMO_USER },
   { id: "demo-t0000000-0000-0000-0000-000000000003", title: "预约牙医", detail: "半年一次的检查", importance: "normal", category: "生活", is_completed: false, is_archived: false, created_at: "2026-05-01T10:00:00+09:00", updated_at: "2026-05-01T10:00:00+09:00", user_id: DEMO_USER },
   { id: "demo-t0000000-0000-0000-0000-000000000004", title: "复习概率论考试", detail: "下周三考试，重点看贝叶斯和马尔可夫", importance: "urgent", category: "学习", is_completed: false, is_archived: false, created_at: "2026-05-03T10:00:00+09:00", updated_at: "2026-05-03T10:00:00+09:00", user_id: DEMO_USER },
   { id: "demo-t0000000-0000-0000-0000-000000000005", title: "给彤彤寄包裹", detail: "北海道特产+围巾", importance: "important", category: "生活", is_completed: false, is_archived: false, created_at: "2026-05-02T10:00:00+09:00", updated_at: "2026-05-02T10:00:00+09:00", user_id: DEMO_USER },
-  { id: "demo-t0000000-0000-0000-0000-000000000006", title: "完成FEM自动微分模块", detail: "实现反向传播的梯度计算", importance: "important", category: "工作", is_completed: false, is_archived: false, created_at: "2026-04-25T10:00:00+09:00", updated_at: "2026-05-08T00:00:00+09:00", user_id: DEMO_USER },
+  { id: "demo-t0000000-0000-0000-0000-000000000006", title: "整理实验数据", detail: "汇总本周基准测试对比图表", importance: "important", category: "工作", is_completed: false, is_archived: false, created_at: "2026-04-25T10:00:00+09:00", updated_at: "2026-05-08T00:00:00+09:00", user_id: DEMO_USER },
+  { id: "demo-t0000000-0000-0000-0000-000000000014", title: "阅读综述论文", detail: "精读结构优化方向近三年综述", importance: "important", category: "学习", is_completed: false, is_archived: false, created_at: "2026-05-06T10:00:00+09:00", updated_at: "2026-05-06T10:00:00+09:00", user_id: DEMO_USER },
   { id: "demo-t0000000-0000-0000-0000-000000000007", title: "更新博客文章", detail: "写一篇关于PyTorch自定义算子的教程", importance: "normal", category: "工作", is_completed: false, is_archived: false, created_at: "2026-05-04T10:00:00+09:00", updated_at: "2026-05-04T10:00:00+09:00", user_id: DEMO_USER },
   { id: "demo-t0000000-0000-0000-0000-000000000008", title: "交水电费", detail: null, importance: "normal", category: "生活", is_completed: true, is_archived: false, created_at: "2026-04-28T10:00:00+09:00", updated_at: "2026-04-28T15:00:00+09:00", user_id: DEMO_USER },
   { id: "demo-t0000000-0000-0000-0000-000000000009", title: "报名CS231n", detail: null, importance: "normal", category: "学习", is_completed: true, is_archived: false, created_at: "2026-04-10T10:00:00+09:00", updated_at: "2026-04-12T10:00:00+09:00", user_id: DEMO_USER },
@@ -512,31 +498,14 @@ export const demoWeightRecords: Array<{ id: string; weight: number; date: string
 })();
 
 // ============ Measurement Records ============
-export const demoMeasurementRecords = [
+export const demoMeasurementRecords = shiftDemoDates([
   { id: "demo-m0000000-0000-0000-0000-000000000001", waist: 85, hip: 98, chest: 95, arm: 32, thigh: 56, date: "2026-04-01", notes: "初始测量", created_at: "2026-04-01T08:00:00+09:00", updated_at: "2026-04-01T08:00:00+09:00", user_id: DEMO_USER },
   { id: "demo-m0000000-0000-0000-0000-000000000002", waist: 84.5, hip: 97.5, chest: 95, arm: 32, thigh: 55.5, date: "2026-04-15", notes: null, created_at: "2026-04-15T08:00:00+09:00", updated_at: "2026-04-15T08:00:00+09:00", user_id: DEMO_USER },
   { id: "demo-m0000000-0000-0000-0000-000000000003", waist: 84, hip: 97, chest: 94.5, arm: 32.5, thigh: 55, date: "2026-04-29", notes: null, created_at: "2026-04-29T08:00:00+09:00", updated_at: "2026-04-29T08:00:00+09:00", user_id: DEMO_USER },
   { id: "demo-m0000000-0000-0000-0000-000000000004", waist: 83.5, hip: 96.5, chest: 94, arm: 32.5, thigh: 54.5, date: "2026-05-08", notes: "最新测量", created_at: "2026-05-08T08:00:00+09:00", updated_at: "2026-05-08T08:00:00+09:00", user_id: DEMO_USER },
-];
+], "2026-05-08");
 
 // ============ Pantry Items (authored for 2026-05-08, shifted so "today" stays today) ============
-function shiftDemoDates<T extends Record<string, unknown>>(rows: T[], authoredFor: string): T[] {
-  const now = new Date();
-  const local = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  const [y, m, d] = authoredFor.split("-").map(Number);
-  const offset = Math.round((local.getTime() - new Date(y, m - 1, d).getTime()) / 86_400_000);
-  const shift = (value: string) => {
-    const [yy, mm, dd] = value.slice(0, 10).split("-").map(Number);
-    const next = new Date(yy, mm - 1, dd + offset);
-    const day = `${next.getFullYear()}-${String(next.getMonth() + 1).padStart(2, "0")}-${String(next.getDate()).padStart(2, "0")}`;
-    return day + value.slice(10);
-  };
-  return rows.map((row) => Object.fromEntries(Object.entries(row).map(([key, value]) => [
-    key,
-    typeof value === "string" && /^\d{4}-\d{2}-\d{2}/.test(value) && /date|_at$/.test(key) ? shift(value) : value,
-  ])) as T);
-}
-
 export const demoPantryItems = shiftDemoDates([
   { id: "demo-p0000000-0000-0000-0000-000000000001", name: "大米", category: "主食", quantity: "2kg", purchase_date: "2026-05-01", expiry_date: "2026-08-01", notes: "新潟产コシヒカリ", created_at: "2026-05-01T10:00:00+09:00", updated_at: "2026-05-01T10:00:00+09:00", user_id: DEMO_USER },
   { id: "demo-p0000000-0000-0000-0000-000000000002", name: "鸡蛋", category: "乳制品", quantity: "10个", purchase_date: "2026-05-05", expiry_date: "2026-05-12", notes: null, created_at: "2026-05-05T10:00:00+09:00", updated_at: "2026-05-05T10:00:00+09:00", user_id: DEMO_USER },
@@ -553,7 +522,7 @@ export const demoPantryItems = shiftDemoDates([
 ], "2026-05-08");
 
 // ============ Belongings Daily ============
-export const demoBelongingsDaily = [
+export const demoBelongingsDaily = shiftDemoDates([
   { id: "demo-bd000000-0000-0000-0000-000000000001", name: "水杯", category: "日用品", purchase_date: "2026-03-01", notes: "保温杯", created_at: "2026-03-01T10:00:00+09:00", updated_at: "2026-03-01T10:00:00+09:00", user_id: DEMO_USER },
   { id: "demo-bd000000-0000-0000-0000-000000000002", name: "书包", category: "日用品", purchase_date: "2025-09-01", notes: "JanSport", created_at: "2025-09-01T10:00:00+09:00", updated_at: "2025-09-01T10:00:00+09:00", user_id: DEMO_USER },
   { id: "demo-bd000000-0000-0000-0000-000000000003", name: "笔记本", category: "学习用品", purchase_date: "2026-04-01", notes: "A5方格本", created_at: "2026-04-01T10:00:00+09:00", updated_at: "2026-04-01T10:00:00+09:00", user_id: DEMO_USER },
@@ -562,20 +531,20 @@ export const demoBelongingsDaily = [
   { id: "demo-bd000000-0000-0000-0000-000000000006", name: "雨伞", category: "日用品", purchase_date: "2026-04-10", notes: "折叠伞", created_at: "2026-04-10T10:00:00+09:00", updated_at: "2026-04-10T10:00:00+09:00", user_id: DEMO_USER },
   { id: "demo-bd000000-0000-0000-0000-000000000007", name: "钱包", category: "日用品", purchase_date: "2024-06-01", notes: null, created_at: "2024-06-01T10:00:00+09:00", updated_at: "2024-06-01T10:00:00+09:00", user_id: DEMO_USER },
   { id: "demo-bd000000-0000-0000-0000-000000000008", name: "钥匙", category: "日用品", purchase_date: "2025-04-01", notes: "公寓+自行车锁", created_at: "2025-04-01T10:00:00+09:00", updated_at: "2025-04-01T10:00:00+09:00", user_id: DEMO_USER },
-];
+], "2026-05-08");
 
 // ============ Belongings Durable ============
-export const demoBelongingsDurable = [
+export const demoBelongingsDurable = shiftDemoDates([
   { id: "demo-bp000000-0000-0000-0000-000000000001", name: "MacBook Pro 14", category: "电子", purchase_price: 248000, purchase_date: "2024-09-15", expected_lifespan_days: 1460, notes: "M3 Pro, 18GB", created_at: "2024-09-15T10:00:00+09:00", updated_at: "2024-09-15T10:00:00+09:00", user_id: DEMO_USER },
   { id: "demo-bp000000-0000-0000-0000-000000000002", name: "iPhone 15", category: "电子", purchase_price: 124800, purchase_date: "2023-10-01", expected_lifespan_days: 1095, notes: null, created_at: "2023-10-01T10:00:00+09:00", updated_at: "2023-10-01T10:00:00+09:00", user_id: DEMO_USER },
   { id: "demo-bp000000-0000-0000-0000-000000000003", name: "自行车", category: "交通", purchase_price: 35000, purchase_date: "2024-04-01", expected_lifespan_days: 1825, notes: "通勤用", created_at: "2024-04-01T10:00:00+09:00", updated_at: "2024-04-01T10:00:00+09:00", user_id: DEMO_USER },
   { id: "demo-bp000000-0000-0000-0000-000000000004", name: "显示器", category: "电子", purchase_price: 45000, purchase_date: "2023-04-01", expected_lifespan_days: 1460, notes: "Dell 27寸 4K", created_at: "2023-04-01T10:00:00+09:00", updated_at: "2023-04-01T10:00:00+09:00", user_id: DEMO_USER },
   { id: "demo-bp000000-0000-0000-0000-000000000005", name: "键盘", category: "电子", purchase_price: 15000, purchase_date: "2022-06-01", expected_lifespan_days: 1095, notes: "HHKB Professional", created_at: "2022-06-01T10:00:00+09:00", updated_at: "2022-06-01T10:00:00+09:00", user_id: DEMO_USER },
   { id: "demo-bp000000-0000-0000-0000-000000000006", name: "运动鞋", category: "服饰", purchase_price: 12000, purchase_date: "2025-01-15", expected_lifespan_days: 365, notes: "Nike跑步鞋", created_at: "2025-01-15T10:00:00+09:00", updated_at: "2025-01-15T10:00:00+09:00", user_id: DEMO_USER },
-];
+], "2026-05-08");
 
 // ============ Thoughts ============
-export const demoThoughts = [
+export const demoThoughts = shiftDemoDates([
   { id: "demo-th000000-0000-0000-0000-000000000001", title: "AI Agent框架思考", content: "最近在调研AutoGPT和CrewAI的架构设计，发现多Agent协作的关键在于任务分解和通信协议的设计。感觉我们组的FEM项目也可以借鉴这种思路，把网格生成、求解、后处理拆成独立Agent。", tags: ["灵感", "技术"], icon: null, created_at: "2026-05-07T22:00:00+09:00", updated_at: "2026-05-07T22:00:00+09:00", user_id: DEMO_USER },
   { id: "demo-th000000-0000-0000-0000-000000000002", title: "读论文心得", content: "今天读了Physics-Informed Neural Networks (PINNs)的最新进展，感觉和我们的可微分FEM有很多相似之处。PINNs用神经网络逼近PDE的解，而我们是用可微分的方式直接求解。两者可以互补。", tags: ["学习", "技术"], icon: null, created_at: "2026-05-05T21:00:00+09:00", updated_at: "2026-05-05T21:00:00+09:00", user_id: DEMO_USER },
   { id: "demo-th000000-0000-0000-0000-000000000003", title: "札幌的春天终于来了", content: "五月份札幌终于暖和了，公园里的樱花还在。今天骑车去学校的时候心情特别好。打算周末和彤彤视频的时候给她看看公园的景色。", tags: ["生活"], icon: null, created_at: "2026-05-03T20:00:00+09:00", updated_at: "2026-05-03T20:00:00+09:00", user_id: DEMO_USER },
@@ -585,15 +554,15 @@ export const demoThoughts = [
   { id: "demo-th000000-0000-0000-0000-000000000007", title: "导师的建议", content: "今天组会导师建议我看看Neural ODE在结构力学中的应用，可能会给我们的FEM框架带来新的思路。下周要读一下相关论文。", tags: ["学习"], icon: null, created_at: "2026-04-25T18:00:00+09:00", updated_at: "2026-04-25T18:00:00+09:00", user_id: DEMO_USER },
   { id: "demo-th000000-0000-0000-0000-000000000008", title: "博客的技术选型", content: "决定用Astro搭建博客，配合MDX写文章。Astro的Islands架构很适合技术博客，加载快，SEO友好。先从PyTorch自定义算子的教程开始写。", tags: ["技术", "灵感"], icon: null, created_at: "2026-04-20T22:00:00+09:00", updated_at: "2026-04-20T22:00:00+09:00", user_id: DEMO_USER },
   { id: "demo-th000000-0000-0000-0000-000000000009", title: "和彤彤的旅行计划", content: "暑假彤彤要来札幌，计划带她去富良野看薰衣草、小樽运河散步、吃海鲜。要提前订好酒店和租车。", tags: ["生活"], icon: null, created_at: "2026-04-15T20:00:00+09:00", updated_at: "2026-04-15T20:00:00+09:00", user_id: DEMO_USER },
-];
+], "2026-05-08");
 
 // ============ Learning Notes ============
-export const demoLearningCourses = [
+export const demoLearningCourses = shiftDemoDates([
   { id: COURSE_DL, name: "深度学习研讨", description: "课程论文、反向传播、CNN/RNN/Transformer 等主题笔记", color: "#5b88b5", created_at: "2026-04-20T10:00:00+09:00", updated_at: "2026-05-08T10:00:00+09:00", user_id: DEMO_USER },
   { id: COURSE_PROB, name: "概率论复习", description: "考试复习重点：贝叶斯、马尔可夫链、极限定理", color: "#c49840", created_at: "2026-04-18T10:00:00+09:00", updated_at: "2026-05-08T10:00:00+09:00", user_id: DEMO_USER },
-];
+], "2026-05-08");
 
-export const demoLearningNotes = [
+export const demoLearningNotes = shiftDemoDates([
   {
     id: "demo-61000000-0000-0000-0000-000000000001",
     course_id: COURSE_DL,
@@ -690,21 +659,16 @@ $$P(A_k|B) = \\frac{P(A_k) P(B|A_k)}{\\sum_{i=1}^{n} P(A_i) P(B|A_i)}$$`,
     created_at: "2026-05-04T22:00:00+09:00",
     updated_at: "2026-05-04T22:00:00+09:00",
   },
-];
+], "2026-05-08");
 
 // ============ Projects ============
-export const demoProjects = [
-  { id: PROJ_FEM, name: "可微分FEM框架", cover_preset: "auto", category: "科研", description: "基于PyTorch的可微分有限元方法框架，支持自动微分和GPU加速", status: "active", priority: "high", progress: 60, target_date: "2026-09-01", user_id: DEMO_USER, created_at: "2026-03-01T10:00:00+09:00", updated_at: "2026-05-08T10:00:00+09:00" },
+export const demoProjects = shiftDemoDates([
   { id: PROJ_BLOG, name: "个人技术博客", cover_preset: "auto", category: "工作", description: "用Astro搭建的技术博客，分享AI/ML学习笔记和编程技巧", status: "active", priority: "medium", progress: 30, target_date: "2026-06-01", user_id: DEMO_USER, created_at: "2026-04-15T10:00:00+09:00", updated_at: "2026-05-08T10:00:00+09:00" },
-  { id: PROJ_THESIS, name: "毕业论文", cover_preset: "auto", category: "科研", description: "硕士毕业论文：可微分有限元方法在结构优化中的应用", status: "active", priority: "high", progress: 20, target_date: "2026-12-01", user_id: DEMO_USER, created_at: "2026-02-01T10:00:00+09:00", updated_at: "2026-05-08T10:00:00+09:00" },
-];
+  { id: PROJ_THESIS, name: "毕业论文", cover_preset: "auto", category: "科研", description: "硕士毕业论文：数值计算方法在结构优化中的应用", status: "active", priority: "high", progress: 20, target_date: "2026-12-01", user_id: DEMO_USER, created_at: "2026-02-01T10:00:00+09:00", updated_at: "2026-05-08T10:00:00+09:00" },
+], "2026-05-08");
 
 // ============ Task Tags ============
 export const demoTaskTags = [
-  { id: TAG_URGENT, name: "紧急", color: "#ef4444", project_id: PROJ_FEM },
-  { id: TAG_INPROG, name: "进行中", color: "#5b88b5", project_id: PROJ_FEM },
-  { id: TAG_REVIEW, name: "待审核", color: "#c49840", project_id: PROJ_FEM },
-  { id: TAG_DONE, name: "已完成", color: "#5b8c44", project_id: PROJ_FEM },
   { id: "demo-40000000-0000-0000-0000-000000000011", name: "紧急", color: "#ef4444", project_id: PROJ_BLOG },
   { id: "demo-40000000-0000-0000-0000-000000000012", name: "进行中", color: "#5b88b5", project_id: PROJ_BLOG },
   { id: "demo-40000000-0000-0000-0000-000000000013", name: "待审核", color: "#c49840", project_id: PROJ_BLOG },
@@ -716,25 +680,25 @@ export const demoTaskTags = [
 ];
 
 // ============ Project Tasks ============
-export const demoProjectTasks = [
-  // FEM project tasks
-  { id: TASK_FEM_AUTODIFF, cover_preset: "mist", title: "实现自动微分模块", description: "基于PyTorch autograd实现FEM求解器的反向传播", status: "in_progress", type: "task", due_date: "2026-05-15", sort_order: 1, weight: 3, project_id: PROJ_FEM, created_at: "2026-03-15T10:00:00+09:00", updated_at: "2026-05-08T10:00:00+09:00" },
-  { id: TASK_FEM_TESTS, cover_preset: "sand", title: "编写单元测试", description: "覆盖核心求解器和网格模块的测试用例", status: "todo", type: "task", due_date: "2026-05-20", sort_order: 2, weight: 2, project_id: PROJ_FEM, created_at: "2026-03-15T10:00:00+09:00", updated_at: "2026-03-15T10:00:00+09:00" },
-  { id: TASK_FEM_SURVEY, title: "文献调研", description: "调研可微分物理模拟的最新论文", status: "done", type: "task", due_date: "2026-04-01", sort_order: 3, weight: 1, project_id: PROJ_FEM, created_at: "2026-03-01T10:00:00+09:00", updated_at: "2026-04-01T10:00:00+09:00" },
-  { id: TASK_FEM_MESH, title: "实现网格生成模块", description: "支持三角形和四边形网格的自动生成", status: "done", type: "task", due_date: "2026-04-15", sort_order: 4, weight: 2, project_id: PROJ_FEM, created_at: "2026-03-15T10:00:00+09:00", updated_at: "2026-04-15T10:00:00+09:00" },
-  // Habit tasks for FEM project
-  { id: HABIT_GYM, title: "每日健身", description: "保持每天至少30分钟运动", status: "in_progress", type: "habit", due_date: null, sort_order: 10, weight: 1, project_id: PROJ_FEM, created_at: "2026-03-01T10:00:00+09:00", updated_at: "2026-05-08T10:00:00+09:00" },
-  { id: HABIT_EARLY, title: "早起打卡", description: "每天7:30前起床", status: "in_progress", type: "habit", due_date: null, sort_order: 11, weight: 1, project_id: PROJ_FEM, created_at: "2026-03-01T10:00:00+09:00", updated_at: "2026-05-08T10:00:00+09:00" },
-  { id: HABIT_READ, title: "每日阅读", description: "每天至少读30分钟论文或技术书", status: "in_progress", type: "habit", due_date: null, sort_order: 12, weight: 1, project_id: PROJ_FEM, created_at: "2026-04-01T10:00:00+09:00", updated_at: "2026-05-08T10:00:00+09:00" },
+export const demoProjectTasks = shiftDemoDates([
+  // Habit tasks for Thesis project
+  { id: HABIT_GYM, title: "每日健身", description: "保持每天至少30分钟运动", status: "in_progress", type: "habit", due_date: null, sort_order: 10, weight: 1, project_id: PROJ_THESIS, created_at: "2026-03-01T10:00:00+09:00", updated_at: "2026-05-08T10:00:00+09:00" },
+  { id: HABIT_EARLY, title: "早起打卡", description: "每天7:30前起床", status: "in_progress", type: "habit", due_date: null, sort_order: 11, weight: 1, project_id: PROJ_THESIS, created_at: "2026-03-01T10:00:00+09:00", updated_at: "2026-05-08T10:00:00+09:00" },
+  { id: HABIT_READ, title: "每日阅读", description: "每天至少读30分钟论文或技术书", status: "in_progress", type: "habit", due_date: null, sort_order: 12, weight: 1, project_id: PROJ_THESIS, created_at: "2026-04-01T10:00:00+09:00", updated_at: "2026-05-08T10:00:00+09:00" },
   // Blog project tasks
   { id: TASK_BLOG_SETUP, title: "搭建框架", description: "用Astro + Tailwind搭建博客框架", status: "done", type: "task", due_date: "2026-04-25", sort_order: 1, weight: 2, project_id: PROJ_BLOG, created_at: "2026-04-15T10:00:00+09:00", updated_at: "2026-04-25T10:00:00+09:00" },
   { id: TASK_BLOG_ARTICLE, cover_preset: "iris", title: "撰写第一篇文章", description: "PyTorch自定义CUDA算子教程", status: "in_progress", type: "task", due_date: "2026-05-15", sort_order: 2, weight: 3, project_id: PROJ_BLOG, created_at: "2026-04-25T10:00:00+09:00", updated_at: "2026-05-08T10:00:00+09:00" },
   { id: TASK_BLOG_DEPLOY, cover_preset: "sage", title: "部署上线", description: "Vercel部署 + 自定义域名", status: "todo", type: "task", due_date: "2026-05-20", sort_order: 3, weight: 1, project_id: PROJ_BLOG, created_at: "2026-04-15T10:00:00+09:00", updated_at: "2026-04-15T10:00:00+09:00" },
+  { id: "demo-50000000-0000-0000-0000-000000000091", title: "v1.0 公开上线里程碑", description: "完成核心文章发布、SEO 检查与首轮内测", status: "todo", type: "milestone", due_date: "2026-06-05", sort_order: 4, weight: 4, project_id: PROJ_BLOG, created_at: "2026-04-18T10:00:00+09:00", updated_at: "2026-05-08T10:00:00+09:00" },
+  { id: "demo-50000000-0000-0000-0000-000000000092", title: "每周输出一篇技术笔记", description: "保持周五晚固定整理本周实验与源码心得", status: "in_progress", type: "habit", due_date: null, sort_order: 5, weight: 2, project_id: PROJ_BLOG, created_at: "2026-04-20T10:00:00+09:00", updated_at: "2026-05-08T10:00:00+09:00" },
+  { id: "demo-50000000-0000-0000-0000-000000000093", title: "接入全文检索与 RSS", description: "等待 Pagefind 索引构建脚本合并后启用", status: "waiting", type: "task", due_date: "2026-05-25", sort_order: 6, weight: 2, project_id: PROJ_BLOG, created_at: "2026-04-22T10:00:00+09:00", updated_at: "2026-05-08T10:00:00+09:00" },
+  { id: "demo-50000000-0000-0000-0000-000000000094", title: "配置域名 HTTPS 与 CDN", description: "等待 DNS 证书自动签发验证通过", status: "waiting", type: "milestone", due_date: "2026-05-22", sort_order: 7, weight: 2, project_id: PROJ_BLOG, created_at: "2026-04-23T10:00:00+09:00", updated_at: "2026-05-08T10:00:00+09:00" },
+  { id: "demo-50000000-0000-0000-0000-000000000095", title: "完成 MDX 与公式渲染", description: "支持 KaTeX 数学公式与代码块高亮", status: "done", type: "milestone", due_date: "2026-04-28", sort_order: 8, weight: 3, project_id: PROJ_BLOG, created_at: "2026-04-16T10:00:00+09:00", updated_at: "2026-04-28T10:00:00+09:00" },
   // Thesis project tasks
   { id: TASK_THESIS_LIT, title: "完成文献综述", description: "整理可微分FEM相关文献，写综述初稿", status: "in_progress", type: "task", due_date: "2026-06-01", sort_order: 1, weight: 3, project_id: PROJ_THESIS, created_at: "2026-02-01T10:00:00+09:00", updated_at: "2026-05-08T10:00:00+09:00" },
   { id: TASK_THESIS_EXPT, title: "设计实验方案", description: "确定基准测试和对比实验", status: "todo", type: "task", due_date: "2026-07-01", sort_order: 2, weight: 2, project_id: PROJ_THESIS, created_at: "2026-02-01T10:00:00+09:00", updated_at: "2026-02-01T10:00:00+09:00" },
   { id: TASK_THESIS_CH1, title: "写第一章", description: "绪论：研究背景、动机和贡献", status: "todo", type: "task", due_date: "2026-08-01", sort_order: 3, weight: 2, project_id: PROJ_THESIS, created_at: "2026-02-01T10:00:00+09:00", updated_at: "2026-02-01T10:00:00+09:00" },
-];
+], "2026-05-08");
 
 // ============ Habit Logs (dynamic — last 14 days) ============
 export const demoHabitLogs: Array<{ id: string; task_id: string; log_date: string; completed_at: string | null }> = [];

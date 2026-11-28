@@ -18,7 +18,8 @@ import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
 import { useQueryClient, useQuery } from "@tanstack/react-query";
-import { Bot, X, Send, Loader2, Check, AlertCircle, Image, Plus, History, Trash2, Undo2, Camera, Sparkles } from "lucide-react";
+import { Bot, X, Loader2, Check, AlertCircle, Image, Plus, History, Trash2, Undo2, Camera, Sparkles } from "lucide-react";
+import { KineticSendButton } from "@/components/ui/kinetic-send-button";
 import { ShockwaveHaloOverlay } from "./ShockwaveHaloOverlay";
 import {
   HALO_OPEN_DELAY_MS,
@@ -364,6 +365,7 @@ export function AIChatPanel({ initialOpen = false, initialOrigin, showLauncher =
   const replyInFlightRef = useRef(false);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
+  const [sendPulse, setSendPulse] = useState(0);
   const [imageFiles, setImageFiles] = useState<File[]>([]);
   const [imagePreviews, setImagePreviews] = useState<string[]>([]);
   const [showHistory, setShowHistory] = useState(false);
@@ -938,6 +940,7 @@ export function AIChatPanel({ initialOpen = false, initialOrigin, showLauncher =
       imageUrls: currentImages.length > 0 ? currentImages : undefined,
     };
     setMessages((prev) => [...prev, userMsg]);
+    setSendPulse((n) => n + 1);
     setImageFiles([]);
     setImagePreviews([]);
     await generateReply([...messages, userMsg], userMsg, { text, savePrompt: true });
@@ -1706,15 +1709,14 @@ export function AIChatPanel({ initialOpen = false, initialOrigin, showLauncher =
                   <span className="ai-card-mode-chip">
                     {aiMode === "direct" ? t("直接模式", "Direct mode") : t("确认模式", "Confirm mode")}
                   </span>
-                  <button
-                    type="button"
-                    disabled={loading || (!input.trim() && imageFiles.length === 0)}
+                  <KineticSendButton
+                    launchKey={sendPulse}
+                    hasContent={Boolean(input.trim() || imageFiles.length > 0)}
+                    disabled={loading}
                     className="ai-card-send-btn"
                     onClick={handleSend}
                     aria-label={t("发送", "Send")}
-                  >
-                    {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
-                  </button>
+                  />
                 </div>
               </div>
             )}

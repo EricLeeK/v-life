@@ -1,0 +1,229 @@
+/* Auth Stage — Uses the same Soft Bento canvas, card-premium surfaces, and V-Life tokens
+   as the internal app shell, adapting automatically to light and dark modes. */
+
+.auth-stage {
+  position: relative;
+  min-height: 100dvh;
+  background-color: hsl(var(--background));
+  color: hsl(var(--foreground));
+}
+
+/* Showcase card surface matching internal card-premium */
+.auth-bento-card {
+  background-color: hsl(var(--card));
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  box-shadow: var(--shadow-card);
+  transition:
+    border-color var(--duration-press) var(--ease-out),
+    box-shadow var(--duration-press) var(--ease-out);
+}
+
+/* Primary interactive console surface: same Soft Bento hairline ring with raised elevation */
+.auth-console-card {
+  background-color: hsl(var(--card));
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  box-shadow: var(--shadow-raised);
+}
+
+/* Top bar floating pill control (used on Welcome landing hero) */
+.auth-utility-pill {
+  background-color: hsl(var(--card));
+  box-shadow: var(--shadow-btn);
+  transition:
+    background-color var(--duration-press) var(--ease-out),
+    box-shadow var(--duration-press) var(--ease-out),
+    transform var(--duration-press) var(--ease-out);
+}
+
+.auth-utility-pill:hover {
+  background-color: var(--field-warm);
+}
+
+.auth-utility-pill:active {
+  transform: scale(0.98);
+}
+
+/* Compact 3-day WeekAgenda override for AuthShowcase so it matches Dashboard WeekAgenda without overflowing */
+.week-agenda .agenda-scroll.auth-agenda-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.week-agenda .auth-agenda-heading {
+  padding: 8px 16px 6px;
+}
+
+.week-agenda .auth-agenda-heading .agenda-open {
+  min-height: 32px;
+}
+
+.week-agenda .agenda-scroll.auth-agenda-grid .agenda-day-heading {
+  min-height: 30px;
+}
+
+.week-agenda .agenda-scroll.auth-agenda-grid .agenda-events {
+  min-height: 0;
+  gap: 4px;
+}
+
+.week-agenda .agenda-scroll.auth-agenda-grid .agenda-event {
+  min-height: 42px;
+  gap: 3px;
+  padding: 5px 8px 5px 10px;
+}
+
+@media (max-width: 540px) {
+  .week-agenda .agenda-scroll.auth-agenda-grid {
+    grid-template-columns: repeat(3, minmax(142px, 1fr));
+  }
+}
+
+/* Ensure in-place showcase AI pill fits smoothly on all screens with deterministic 103px open height */
+.auth-stage .ai-pill-shell:not([data-open="true"]) {
+  width: min(300px, calc(100vw - 40px));
+}
+
+.auth-stage .ai-pill-shell[data-open="true"] {
+  width: min(480px, 100%);
+  height: 103px;
+  min-height: 0;
+}
+
+.auth-stage .ai-pill-shell[data-open="true"] .ai-card-open {
+  width: 100%;
+  height: 103px;
+  min-height: 0;
+}
+
+.auth-stage .ai-card-open .ai-card-input-wrap {
+  padding: 10px 16px;
+  height: 58px;
+  min-height: 58px;
+  align-items: flex-start;
+}
+
+.auth-stage .ai-card-open .ai-card-textarea {
+  height: 38px;
+  min-height: 38px;
+  max-height: 38px;
+  line-height: 19px;
+  overflow-y: auto;
+}
+
+/* Visual feedback animations when AI mutates Schedule / Todos / Metrics */
+@keyframes auth-ai-insert {
+  0% {
+    opacity: 0;
+    transform: translateY(6px) scale(0.97);
+    box-shadow: 0 0 0 2px hsl(var(--cat-blue) / 0.55), 0 6px 18px hsl(var(--cat-blue) / 0.16);
+  }
+  45% {
+    opacity: 1;
+    transform: translateY(0) scale(1.015);
+    box-shadow: 0 0 0 2px hsl(var(--cat-blue) / 0.35), 0 4px 12px hsl(var(--cat-blue) / 0.12);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes auth-ai-flash {
+  0% {
+    transform: scale(1);
+    box-shadow: 0 0 0 2px hsl(var(--cat-blue) / 0.55);
+    background-color: hsl(var(--cat-blue-bg) / 0.45);
+  }
+  45% {
+    transform: scale(1.015);
+    box-shadow: 0 0 0 2px hsl(var(--cat-blue) / 0.3);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes auth-metric-pop {
+  0% {
+    transform: translateY(3px) scale(0.96);
+    color: hsl(var(--cat-blue));
+  }
+  50% {
+    transform: translateY(0) scale(1.06);
+    color: hsl(var(--cat-blue));
+  }
+  100% {
+    transform: translateY(0) scale(1);
+  }
+}
+
+.auth-ai-added {
+  animation: auth-ai-insert 1300ms var(--ease-out-strong) both;
+}
+
+.auth-ai-updated {
+  animation: auth-ai-flash 1300ms var(--ease-out-strong) both;
+}
+
+.auth-metric-pop {
+  display: inline-block;
+  animation: auth-metric-pop 900ms var(--ease-out-strong) both;
+}
+
+/* High-contrast status ink for compact captions */
+.auth-tone-good {
+  color: hsl(var(--cat-green));
+}
+
+.auth-tone-warm {
+  color: hsl(var(--cat-orange));
+}
+
+/* Staggered entrance motion */
+@keyframes auth-enter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.auth-enter {
+  animation: auth-enter var(--duration-md) var(--ease-out) both;
+  animation-delay: var(--auth-delay, 0ms);
+}
+
+@keyframes auth-panel-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.auth-panel-in {
+  animation: auth-panel-in var(--duration-sm) var(--ease-out) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .auth-enter,
+  .auth-panel-in,
+  .auth-ai-added,
+  .auth-ai-updated,
+  .auth-metric-pop {
+    animation: none !important;
+  }
+
+  .auth-utility-pill,
+  .auth-bento-card {
+    transition: none !important;
+    transform: none !important;
+  }
+}

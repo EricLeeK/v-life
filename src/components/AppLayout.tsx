@@ -7,7 +7,6 @@ import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { AppSidebar } from "@/components/AppSidebar";
 import { MobileNav } from "@/components/MobileNav";
 import { useIsMobile } from "@/hooks/use-mobile";
-import { useDemoMode } from "@/contexts/DemoModeContext";
 import { useLang } from "@/contexts/LanguageContext";
 import { AppCommandPalette } from "@/components/arc/AppCommandPalette";
 import { RouteLoadBoundary } from "@/components/RouteLoadBoundary";
@@ -162,7 +161,6 @@ function AppChrome({
   mainRef: RefObject<HTMLElement | null>;
 }) {
   const isMobile = useIsMobile();
-  const { isDemo } = useDemoMode();
   const [scroller, setScroller] = useState<HTMLElement | Window | null>(null);
 
   useEffect(() => {
@@ -174,10 +172,9 @@ function AppChrome({
 
   if (isMobile) {
     return (
-      <div className={`app-shell-frame min-h-screen bg-background text-foreground pb-16 ${isDemo ? "pt-10" : ""}`}>
+      <div className="app-shell-frame min-h-screen bg-background text-foreground pb-16">
         <header
-          className="sticky z-30 bg-background/90 backdrop-blur-md border-b border-border px-4 h-12 flex items-center"
-          style={{ top: isDemo ? "40px" : "0px" }}
+          className="sticky top-0 z-30 bg-background/90 backdrop-blur-md border-b border-border px-4 h-12 flex items-center"
         >
           {bar}
           <AppCommandPalette />
@@ -190,7 +187,7 @@ function AppChrome({
 
   return (
     <SidebarProvider>
-      <div className={`app-shell-frame ${fullBleed ? "h-screen" : "min-h-screen"} flex w-full bg-background text-foreground ${isDemo ? "pt-10" : ""}`}>
+      <div className={`app-shell-frame ${fullBleed ? "h-screen" : "min-h-screen"} flex w-full bg-background text-foreground`}>
         <AppSidebar />
         <div className="flex-1 flex flex-col min-w-0">
           <header className="h-12 flex items-center border-b border-border px-4 gap-3 shrink-0 bg-background">

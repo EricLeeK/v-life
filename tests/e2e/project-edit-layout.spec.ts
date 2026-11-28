@@ -8,7 +8,7 @@ for (const width of [390, 1440]) {
     await page.goto("/projects");
     const select = page.locator("#mobile-project");
     await select.locator("option").first().waitFor({ state: "attached" });
-    const project = "可微分FEM框架";
+    const project = "个人技术博客";
     if (await select.isVisible()) await select.selectOption({ label: project });
     else await page.locator(".project-sidebar-item").filter({ hasText: project }).click();
 

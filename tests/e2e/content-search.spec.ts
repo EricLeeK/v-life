@@ -9,12 +9,7 @@ test("reveals the selected record across modules, dates and nested views", async
   );
   await page.goto("/");
   for (const [query, name, path] of [
-    [
-      "Multi-agent PDE solving system",
-      "Multi-agent PDE solving system",
-      "/todos",
-    ],
-    ["工具调用的强化学习微调", "Agentic RL", "/todos"],
+    ["整理实验数据", "整理实验数据", "/todos"],
     ["习惯打卡", "晨间冥想", "/todos"],
     ["项目习惯打卡", ".*", "/projects"],
     ["四月房租", "四月房租", "/finance"],
@@ -23,10 +18,10 @@ test("reveals the selected record across modules, dates and nested views", async
     ["HHKB", "键盘", "/belongings"],
     ["AI 工作台", "AI 工作台", "/belongings"],
     ["大米", "大米", "/pantry"],
-    ["实现自动微分模块", "实现自动微分模块", "/projects"],
+    ["撰写第一篇文章", "撰写第一篇文章", "/projects"],
     ["任务分解和通信协议", "AI Agent框架思考", "/thoughts"],
     ["初始测量", "初始测量", "/weight-loss"],
-    ["起床", "起床", "/schedule"],
+    ["高等数学 I", "高等数学 I", "/schedule"],
     ["多维张量情形", "反向传播与链式法则", "/learning-notes"],
   ]) {
     await page.getByRole("button", { name: "全局搜索" }).click();

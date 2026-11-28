@@ -44,6 +44,7 @@ import { useIconStyle, setIconStyle, iconStyles } from "@/lib/iconStyle";
 import { setGlassTint, useGlassTint } from "@/lib/liquidGlass";
 import { Slider } from "@/components/ui/slider";
 import { useTheme } from "next-themes";
+import { switchThemeWithTransition } from "@/lib/themeTransition";
 
 function deriveZodiacSign(birthDate: string, birthHour?: number | null): ZodiacSign {
   if (birthHour != null && birthHour >= 0) {
@@ -323,7 +324,7 @@ export default function SettingsPage() {
                   <SegmentedControl
                     label={t("主题模式", "Theme Mode")}
                     value={theme || "system"}
-                    onValueChange={(v) => setTheme(v)}
+                    onValueChange={(v) => switchThemeWithTransition(setTheme, v, document.activeElement instanceof HTMLElement ? document.activeElement : null)}
                     options={[
                       { value: "light", label: t("浅色", "Light") },
                       { value: "dark", label: t("深色", "Dark") },

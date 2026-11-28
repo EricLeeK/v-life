@@ -1,14 +1,17 @@
 import { Heading } from "@/components/ui/typography";
-import { LayoutDashboard, Carrot, Package, CalendarDays, Flame, Wallet, CheckSquare, CalendarCheck, Lightbulb, Target, Settings, Scale, LogOut, Languages, BookOpen, ShoppingBag, Sparkles } from "@/components/icons/ModuleIcons";
-import { MoreHorizontal, X } from "lucide-react";
+import { LayoutDashboard, Carrot, Package, CalendarDays, Flame, Wallet, CheckSquare, CalendarCheck, Lightbulb, Target, Settings, Scale, LogOut, Languages, BookOpen, ShoppingBag, Sparkles, Sun, Moon } from "@/components/icons/ModuleIcons";
+import { MoreHorizontal, UserPlus, X } from "lucide-react";
 import { NavLink } from "@/components/NavLink";
 import { useState, useEffect, useRef, useId, type CSSProperties, type ReactNode } from "react";
-import { useLocation } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
+import { useTheme } from "next-themes";
 import { AnimatePresence, motion, useIsPresent, useReducedMotion } from "motion/react";
 import { curve, motionTokens } from "@/lib/motion-tokens";
+import { switchThemeWithTransition } from "@/lib/themeTransition";
 import { cn } from "@/lib/utils";
 import { TravelIndicator } from "@/components/ui/travel-indicator";
 import { useAuth } from "@/contexts/AuthContext";
+import { useDemoMode } from "@/contexts/DemoModeContext";
 import { useLang } from "@/contexts/LanguageContext";
 import { useSettings } from "@/hooks/useData";
 import { POINTS_FEATURE_ENABLED } from "@/lib/featureFlags";
@@ -23,8 +26,12 @@ export function MobileNav() {
   const [showMore, setShowMore] = useState(false);
   const reduced = useReducedMotion();
   const { pathname } = useLocation();
+  const navigate = useNavigate();
   const { signOut } = useAuth();
+  const { isDemo, exitDemo } = useDemoMode();
   const { t, lang, toggleLang } = useLang();
+  const { resolvedTheme, setTheme } = useTheme();
+  const isDark = resolvedTheme === "dark";
   const { data: settings } = useSettings();
   const hiddenFeatures = settings?.hidden_features || [];
   const morePanelId = useId();
@@ -152,20 +159,46 @@ export function MobileNav() {
               ))}
               <button
                 type="button"
+                onClick={(e) => switchThemeWithTransition(setTheme, isDark ? "light" : "dark", e.currentTarget)}
+                aria-label={isDark ? t("切换为浅色模式", "Switch to light mode") : t("切换为深色模式", "Switch to dark mode")}
+                className="min-h-16 flex flex-col items-center justify-center gap-1 p-2 rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
+              >
+                <span data-theme-icon="" className="inline-flex h-5 w-5 items-center justify-center">
+                  {isDark ? <Moon className="h-5 w-5" /> : <Sun className="h-5 w-5" />}
+                </span>
+                <span className="text-xs">{isDark ? t("深色", "Dark") : t("浅色", "Light")}</span>
+              </button>
+              <button
+                type="button"
                 onClick={toggleLang}
                 className="min-h-16 flex flex-col items-center justify-center gap-1 p-2 rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
               >
                 <Languages className="h-5 w-5" />
                 <span className="text-xs">{lang === "zh" ? "EN" : "中文"}</span>
               </button>
-              <button
-                type="button"
-                onClick={signOut}
-                className="min-h-16 flex flex-col items-center justify-center gap-1 p-2 rounded-lg text-destructive hover:bg-muted hover:text-destructive/80 transition-colors"
-              >
-                <LogOut className="h-5 w-5" />
-                <span className="text-xs">{t("退出", "Exit")}</span>
-              </button>
+              {isDemo ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowMore(false);
+                    exitDemo();
+                    navigate("/auth", { replace: true });
+                  }}
+                  className="min-h-16 flex flex-col items-center justify-center gap-1 p-2 rounded-lg text-cat-blue hover:bg-muted transition-colors font-medium"
+                >
+                  <UserPlus className="h-5 w-5" />
+                  <span className="text-xs">{t("去注册", "Sign up")}</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={signOut}
+                  className="min-h-16 flex flex-col items-center justify-center gap-1 p-2 rounded-lg text-destructive hover:bg-muted hover:text-destructive/80 transition-colors"
+                >
+                  <LogOut className="h-5 w-5" />
+                  <span className="text-xs">{t("退出", "Exit")}</span>
+                </button>
+              )}
             </div>
           </motion.div>
         </MobileMenuLayer>
