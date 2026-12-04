@@ -11,7 +11,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useDelayedBusy } from "@/hooks/useDelayedBusy";
 import { useReadFeedback } from "@/hooks/useReadFeedback";
 import { useState, useMemo } from "react";
-import { AnimatePresence } from "motion/react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { AppLayout } from "@/components/AppLayout";
 import { useDemoMode } from "@/contexts/DemoModeContext";
 import { Button } from "@/components/ui/button";
@@ -26,6 +26,7 @@ import { zhCN } from "date-fns/locale";
 import { useToast } from "@/hooks/use-toast";
 import { useLang } from "@/contexts/LanguageContext";
 import { GoalStats } from "@/components/charts/GoalStats";
+import { motionTokens } from "@/lib/motion-tokens";
 
 function useGoals(type?: string) {
   const { isDemo, demoData } = useDemoMode();
@@ -234,9 +235,9 @@ function GoalColumn({ type, label }: { type: GoalType; label: string }) {
         </div>
         {!showAll && <Paragraph className="mt-0.5 text-xs text-muted-foreground font-mono-data">{formatPeriod(currentPeriodStart)}</Paragraph>}
       </div>
-      <div className="relative flex-1 space-y-2">
+      <div className="relative flex flex-1 flex-col gap-2">
         {loading && (
-          <div className="flex min-h-9 items-center" role="status" aria-label={loadingLabel} aria-busy="true">
+          <div className="flex min-h-11 items-center" role="status" aria-label={loadingLabel} aria-busy="true">
             {showWait && <><Skeleton aria-hidden="true" className="mr-2 size-4" /><Skeleton aria-hidden="true" className="h-3 w-32" /></>}
           </div>
         )}
@@ -245,7 +246,7 @@ function GoalColumn({ type, label }: { type: GoalType; label: string }) {
         </AnimatePresence>
         {!loading && (!showAll ? (
           <>
-            {!feedback.failed && currentGoals.length === 0 && <Paragraph className="flex min-h-9 items-center text-xs text-muted-foreground">{t("暂无目标", "No goals")}</Paragraph>}
+            {!feedback.failed && currentGoals.length === 0 && <Paragraph className="flex min-h-11 items-center text-xs text-muted-foreground">{t("暂无目标", "No goals")}</Paragraph>}
             {currentGoals.map(renderGoalItem)}
           </>
         ) : (
@@ -258,7 +259,7 @@ function GoalColumn({ type, label }: { type: GoalType; label: string }) {
                 {goals.map(renderGoalItem)}
               </div>
             ))}
-            {!feedback.failed && groupedGoals?.length === 0 && <Paragraph className="flex min-h-9 items-center text-xs text-muted-foreground">{t("暂无历史目标", "No history")}</Paragraph>}
+            {!feedback.failed && groupedGoals?.length === 0 && <Paragraph className="flex min-h-11 items-center text-xs text-muted-foreground">{t("暂无历史目标", "No history")}</Paragraph>}
           </div>
         ))}
 
@@ -295,6 +296,8 @@ function GoalColumn({ type, label }: { type: GoalType; label: string }) {
 export default function GoalsPage() {
   const { t } = useLang();
   const { data: allGoals = [], isLoading, error, refetch } = useGoals();
+  const reduceMotion = useReducedMotion();
+  const overviewState = isLoading ? "loading" : error ? "failed" : allGoals.length ? "populated" : "empty";
   return (
     <AppLayout concept={allGoals.length > 0 ? moduleFigure.goals : undefined} title={t("目标", "Goals")} description={t("周、月、年，三把尺子量同一件事：你想成为什么样的人。", "Week, month, year: three rulers for the same question.")}>
       <div className="space-y-8">
@@ -318,11 +321,13 @@ export default function GoalsPage() {
             hint={t("这一周想完成什么？从下面的周目标写起。", "What would you like to finish this week? Start with a weekly goal below.")}
             action={<Button onClick={() => document.querySelector<HTMLInputElement>('[data-goal-input="week"]')?.focus()}>{t("写下周目标", "Set a weekly goal")}</Button>} />
         </CollectionFeedback>}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-x-8 gap-y-10">
+        <motion.div layout={reduceMotion ? false : "position"} layoutDependency={overviewState}
+          transition={{ layout: motionTokens.transition.reflow }}
+          className="grid grid-cols-1 md:grid-cols-3 gap-x-8 gap-y-10">
           <GoalColumn type="week" label={t("周目标", "Weekly")} />
           <GoalColumn type="month" label={t("月目标", "Monthly")} />
           <GoalColumn type="year" label={t("年目标", "Yearly")} />
-        </div>
+        </motion.div>
       </div>
     </AppLayout>
   );

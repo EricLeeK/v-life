@@ -1,12 +1,13 @@
-import { useEffect, useState, type CSSProperties } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { useNavigate } from "react-router-dom";
-import { AlertCircle, ArrowLeft, CheckCircle2, Compass, Eye, EyeOff, Loader2 } from "lucide-react";
+import { AlertCircle, ArrowLeft, CheckCircle2, ChevronRight, Compass, Eye, EyeOff } from "lucide-react";
 import { safeConsentReturnTo } from "@/lib/agentConnections";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/contexts/AuthContext";
 import { useLang } from "@/contexts/LanguageContext";
@@ -15,6 +16,37 @@ import { AuthShell } from "@/components/auth/AuthShell";
 import { AuthShowcase } from "@/components/auth/AuthShowcase";
 
 type AuthTab = "login" | "signup";
+
+function AuthFeedback({ message, triggerClass }: { message: string; triggerClass: string }) {
+  const { t } = useLang();
+  const details = t("错误详情", "Error details");
+  const trigger = useRef<HTMLButtonElement>(null);
+  return (
+    <>
+      <span role="alert" className="sr-only">{message}</span>
+      {message && (
+        <Dialog>
+          <DialogTrigger asChild>
+            <button ref={trigger} type="button" aria-label={`${details}: ${message}`}
+              className={`absolute inset-x-0 flex w-full min-w-0 items-center gap-1.5 rounded-md px-1 text-left text-[13px] text-destructive hover:bg-destructive/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${triggerClass}`}>
+              <AlertCircle aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
+              <span className="min-w-0 flex-1 truncate">{message}</span>
+              <ChevronRight aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
+            </button>
+          </DialogTrigger>
+          <DialogContent className="grid-rows-[auto_minmax(0,1fr)] overflow-hidden" onCloseAutoFocus={event => {
+            if (!trigger.current) return;
+            event.preventDefault();
+            trigger.current.focus({ preventScroll: true });
+          }}>
+            <DialogTitle>{details}</DialogTitle>
+            <DialogDescription tabIndex={0} className="min-h-0 overflow-y-auto overscroll-contain whitespace-pre-wrap [overflow-wrap:anywhere]">{message}</DialogDescription>
+          </DialogContent>
+        </Dialog>
+      )}
+    </>
+  );
+}
 
 export default function AuthPage() {
   const { user } = useAuth();
@@ -28,6 +60,10 @@ export default function AuthPage() {
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
+  const requestPending = useRef(false);
+  const focusMode = useRef(false);
+  const forgotTitle = useRef<HTMLHeadingElement>(null);
+  const forgotTrigger = useRef<HTMLButtonElement>(null);
   const [formError, setFormError] = useState("");
   const [resetSentTo, setResetSentTo] = useState("");
   const [showForgot, setShowForgot] = useState(
@@ -53,38 +89,55 @@ export default function AuthPage() {
   };
 
   const handleOpenForgot = () => {
+    focusMode.current = true;
     setFormError("");
     setResetSentTo("");
     setShowForgot(true);
   };
 
   const handleCloseForgot = () => {
+    focusMode.current = true;
     setFormError("");
     setResetSentTo("");
     setShowForgot(false);
   };
 
-  const handleLogin = async (e: React.FormEvent) => {
-    e.preventDefault();
+  useLayoutEffect(() => {
+    if (!focusMode.current) return;
+    focusMode.current = false;
+    const target = showForgot ? forgotTitle.current : forgotTrigger.current;
+    target?.focus({ preventScroll: true });
+    target?.scrollIntoView({ block: "nearest" });
+  }, [showForgot]);
+
+  function startRequest() {
+    if (requestPending.current) return false;
+    requestPending.current = true;
     setFormError("");
     setLoading(true);
-    const { error } = await supabase.auth.signInWithPassword({ email, password });
+    return true;
+  }
+
+  function finishRequest() {
+    requestPending.current = false;
     setLoading(false);
+  }
+
+  const handleLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!startRequest()) return;
+    const { error } = await supabase.auth.signInWithPassword({ email, password }).finally(finishRequest);
     if (error) {
       setFormError(error.message);
-      toast({ title: t("登录失败", "Login failed"), description: error.message, variant: "destructive" });
     }
   };
 
   const handleSignup = async (e: React.FormEvent) => {
     e.preventDefault();
-    setFormError("");
-    setLoading(true);
-    const { error } = await supabase.auth.signUp({ email, password });
-    setLoading(false);
+    if (!startRequest()) return;
+    const { error } = await supabase.auth.signUp({ email, password }).finally(finishRequest);
     if (error) {
       setFormError(error.message);
-      toast({ title: t("注册失败", "Sign up failed"), description: error.message, variant: "destructive" });
     } else {
       toast({ title: t("注册成功", "Sign up successful"), description: t("已自动登录", "Logged in automatically") });
     }
@@ -92,21 +145,18 @@ export default function AuthPage() {
 
   const handleForgotPassword = async (e: React.FormEvent) => {
     e.preventDefault();
-    setFormError("");
+    if (requestPending.current) return;
     if (!email.trim()) {
       const msg = t("请输入邮箱地址", "Please enter your email address");
       setFormError(msg);
-      toast({ title: t("请输入邮箱", "Please enter email"), variant: "destructive" });
       return;
     }
-    setLoading(true);
+    if (!startRequest()) return;
     const { error } = await supabase.auth.resetPasswordForEmail(email, {
       redirectTo: `${window.location.origin}/reset-password`,
-    });
-    setLoading(false);
+    }).finally(finishRequest);
     if (error) {
       setFormError(error.message);
-      toast({ title: t("发送失败", "Send failed"), description: error.message, variant: "destructive" });
     } else {
       setResetSentTo(email);
       toast({
@@ -139,15 +189,15 @@ export default function AuthPage() {
                     <ArrowLeft className="h-3.5 w-3.5" />
                     {t("返回登录", "Back to Login")}
                   </button>
-                  <h2 className="heading-font text-[22px] font-semibold tracking-tight text-foreground">
+                  <h2 ref={forgotTitle} tabIndex={-1} className="heading-font text-[22px] font-semibold tracking-tight text-foreground">
                     {t("重置密码", "Reset Password")}
                   </h2>
-                  <p className="text-[14px] text-muted-foreground leading-relaxed">
-                    {t(
-                      "输入注册邮箱，我们会发送一封包含重置链接的邮件。",
-                      "Enter your account email and we'll send a reset link.",
-                    )}
-                  </p>
+                  <div className="relative">
+                    <p className={`text-[14px] text-muted-foreground leading-relaxed${formError ? " invisible" : ""}`}>
+                      {t("输入注册邮箱，我们会发送一封包含重置链接的邮件。", "Enter your account email and we'll send a reset link.")}
+                    </p>
+                    <AuthFeedback message={formError} triggerClass="top-0 h-9" />
+                  </div>
                 </div>
 
                 {resetSentTo ? (
@@ -195,19 +245,8 @@ export default function AuthPage() {
                       />
                     </div>
 
-                    {formError && (
-                      <div
-                        role="alert"
-                        className="rounded-xl bg-destructive/10 px-3.5 py-2.5 flex items-start gap-2.5 text-[13px] text-destructive"
-                      >
-                        <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
-                        <span className="leading-snug">{formError}</span>
-                      </div>
-                    )}
-
-                    <Button type="submit" className="w-full h-11 text-[14px] font-medium" disabled={loading}>
-                      {loading && <Loader2 className="h-4 w-4 animate-spin" />}
-                      {loading ? t("发送中…", "Sending…") : t("发送重置邮件", "Send Reset Email")}
+                    <Button type="submit" className="w-full h-11 text-[14px] font-medium" aria-disabled={loading} busy={loading} busyLabel={t("发送中…", "Sending…")}>
+                      {t("发送重置邮件", "Send Reset Email")}
                     </Button>
                   </form>
                 )}
@@ -274,6 +313,7 @@ export default function AuthPage() {
                         {tab === "login" && (
                           <button
                             type="button"
+                            ref={forgotTrigger}
                             onClick={handleOpenForgot}
                             className="text-[13px] leading-5 text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
                           >
@@ -314,30 +354,21 @@ export default function AuthPage() {
                       </div>
                     </div>
 
-                    {formError && (
-                      <div
-                        role="alert"
-                        className="rounded-xl bg-destructive/10 px-3.5 py-2.5 flex items-start gap-2.5 text-[13px] text-destructive"
-                      >
-                        <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
-                        <span className="leading-snug">{formError}</span>
-                      </div>
-                    )}
-
-                    <Button type="submit" className="w-full h-11 text-[14px] font-medium" disabled={loading}>
-                      {loading && <Loader2 className="h-4 w-4 animate-spin" />}
-                      {tab === "signup"
-                        ? (loading ? t("注册中…", "Signing up…") : t("注册", "Sign Up"))
-                        : (loading ? t("登录中…", "Logging in…") : t("登录", "Login"))}
+                    <Button type="submit" className="w-full h-11 text-[14px] font-medium" aria-disabled={loading} busy={loading}
+                      busyLabel={tab === "signup" ? t("注册中…", "Signing up…") : t("登录中…", "Logging in…")}>
+                      {tab === "signup" ? t("注册", "Sign Up") : t("登录", "Login")}
                     </Button>
                   </form>
                 </Tabs>
 
                 <div className="mt-6">
                   <div className="relative flex items-center justify-center mb-4">
-                    <div className="h-px flex-1 bg-[var(--line)]" aria-hidden="true" />
-                    <span className="px-3 text-[12px] text-muted-foreground">{t("或", "or")}</span>
-                    <div className="h-px flex-1 bg-[var(--line)]" aria-hidden="true" />
+                    <div className={`flex w-full items-center${formError ? " invisible" : ""}`}>
+                      <div className="h-px flex-1 bg-[var(--line)]" aria-hidden="true" />
+                      <span className="px-3 text-[12px] text-muted-foreground">{t("或", "or")}</span>
+                      <div className="h-px flex-1 bg-[var(--line)]" aria-hidden="true" />
+                    </div>
+                    <AuthFeedback message={formError} triggerClass="top-1/2 h-11 -translate-y-1/2" />
                   </div>
 
                   <Button

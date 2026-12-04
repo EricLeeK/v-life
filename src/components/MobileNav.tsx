@@ -6,7 +6,7 @@ import { useState, useEffect, useRef, useId, type CSSProperties, type ReactNode 
 import { useLocation, useNavigate } from "react-router-dom";
 import { useTheme } from "next-themes";
 import { AnimatePresence, motion, useIsPresent, useReducedMotion } from "motion/react";
-import { curve, motionTokens } from "@/lib/motion-tokens";
+import { curve, durationMs } from "@/lib/motion-tokens";
 import { switchThemeWithTransition } from "@/lib/themeTransition";
 import { cn } from "@/lib/utils";
 import { TravelIndicator } from "@/components/ui/travel-indicator";
@@ -132,8 +132,9 @@ export function MobileNav() {
             role="dialog"
             aria-modal="true"
             aria-label={t("更多功能菜单", "More features menu")}
-            initial={reduced ? false : { scale: 0.9, y: 10 }} animate={{ scale: 1, y: 0 }} exit={reduced ? undefined : { scale: 0.94, y: 6, transition: motionTokens.transition.exit }}
-            transition={reduced ? { duration: 0 } : motionTokens.transition.enter}
+            initial={reduced ? false : { scale: .96, y: 8 }} animate={{ scale: 1, y: 0 }}
+            exit={reduced ? undefined : { scale: .96, y: 8, transition: { duration: durationMs.directional / 1000, ease: curve.in } }}
+            transition={reduced ? { duration: 0 } : { duration: durationMs.directional / 1000, ease: curve.out }}
             style={{ transformOrigin: moreOrigin }}
             className="mobile-more-panel absolute bottom-16 left-0 right-0 max-h-[calc(100dvh-6rem)] overflow-y-auto rounded-t-lg bg-card border border-border p-4 shadow-lg"
             onClick={(e) => e.stopPropagation()}
@@ -206,7 +207,7 @@ export function MobileNav() {
       </AnimatePresence>
 
       {/* Bottom nav bar */}
-      <nav data-shell-fixed="bottom" aria-label={t("移动主导航", "Mobile navigation")} className={cn("fixed bottom-0 left-0 right-0 bg-card border-t border-border md:hidden", showMore ? "z-[70]" : "z-50")}>
+      <nav data-shell-fixed="bottom" aria-label={t("移动主导航", "Mobile navigation")} className={cn("fixed bottom-0 left-0 right-0 bg-card border-t border-border pb-[env(safe-area-inset-bottom,0px)] md:hidden", showMore ? "z-[70]" : "z-50")}>
         <div className="relative isolate flex items-center h-16 gap-1 px-2">
           {visiblePrimaryItems.map((item) => (
             <NavLink
@@ -214,13 +215,13 @@ export function MobileNav() {
               to={item.url}
               end={item.url === "/"}
               className="mobile-nav-item relative min-h-11 min-w-11 flex-1 flex flex-col items-center justify-center gap-0.5 rounded-lg p-1.5 text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring transition-colors"
-              activeClassName="text-foreground font-medium"
+              activeClassName="text-foreground"
               onClick={() => setShowMore(false)}
             >
               {({ isActive }) => <>
                 {isActive && !showMore && <TravelIndicator group="mobile-active" className="mobile-nav-surface absolute inset-0 z-0 rounded-lg bg-muted" />}
                 <item.icon className="relative z-10 h-5 w-5" />
-                <span className="relative z-10 text-[11px]">{item.title}</span>
+                <span className="mobile-nav-label relative z-10 text-[11px]">{item.title}</span>
               </>}
             </NavLink>
           ))}
@@ -233,12 +234,12 @@ export function MobileNav() {
             aria-label={t("更多菜单", "More menu")}
             className={cn(
               "mobile-nav-item relative min-h-11 min-w-11 flex-1 flex flex-col items-center justify-center gap-0.5 rounded-lg p-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring transition-colors",
-              moreActive ? "text-foreground font-medium" : "text-muted-foreground hover:text-foreground"
+              moreActive ? "text-foreground" : "text-muted-foreground hover:text-foreground"
             )}
           >
             {moreActive && <TravelIndicator group="mobile-active" className="mobile-nav-surface absolute inset-0 z-0 rounded-lg bg-muted" />}
             <MoreHorizontal className="relative z-10 h-5 w-5" />
-            <span className="relative z-10 text-[11px]">{t("更多", "More")}</span>
+            <span className="mobile-nav-label relative z-10 text-[11px]">{t("更多", "More")}</span>
           </button>
         </div>
       </nav>

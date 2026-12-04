@@ -50,6 +50,10 @@ export const durationMs = {
   mdExit: 240,
   lg: 400,
   lgExit: 350,
+  disclosureIn: 280,
+  disclosureOut: 200,
+  directional: 240,
+  actionResult: 240,
 } as const;
 
 const seconds = (ms: number) => ms / 1000;

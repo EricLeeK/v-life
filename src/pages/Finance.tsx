@@ -3,7 +3,7 @@ import { Heading, Paragraph } from "@/components/ui/typography";
 import { moduleFigure } from "@/components/concepts/catalog";
 import { CollectionFeedback } from "@/components/concepts/CollectionFeedback";
 import { useIsMobile } from "@/hooks/use-mobile";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { differenceInCalendarDays, endOfMonth, endOfWeek, format, max, min, startOfMonth, startOfWeek } from "date-fns";
 import { Bus, ChevronDown, Edit2, FileText, Gamepad2, Gem, HeartPulse, Home, MoreHorizontal, Monitor, Plus, Shirt, ShoppingBag, Smartphone, Trash2, UtensilsCrossed, BookOpen, Wallet } from "lucide-react";
@@ -15,12 +15,14 @@ import { DateField } from "@/components/arc/DateField";
 import { SpendingTrend } from "@/components/charts/SpendingTrend";
 import { ShareDonut } from "@/components/arc/ShareCharts";
 import { Button } from "@/components/ui/button";
+import { InFlowReveal } from "@/components/ui/in-flow-reveal";
 import { Card, CardContent } from "@/components/ui/card";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Progress } from "@/components/ui/progress";
 import { useFinanceByMonth, financeHooks, useSettings } from "@/hooks/useData";
 import { useToast } from "@/hooks/use-toast";
+import { getErrorMessage } from "@/lib/errorMessage";
 import { convertExpense, orderedCurrencies, type CurrencyCode } from "@/lib/financeConversion";
 import { DEFAULT_USD_TO_CNY_RATE, getCachedUsdCnyRate, loadUsdCnyRate } from "@/lib/subscriptionExchangeRate";
 import ActionButton from "@/vendor/uiarc/registry/components/action-button/action-button";
@@ -29,6 +31,7 @@ import BottomSheet from "@/components/arc/OriginSheet";
 import { Combobox } from "@/vendor/uiarc/registry/components/combobox/combobox";
 import ConfirmMorph from "@/vendor/uiarc/registry/components/confirm-morph/confirm-morph";
 import DateRangePicker, { type DateRange } from "@/vendor/uiarc/registry/components/date-range-picker/date-range-picker";
+import { ShareCardTrigger } from "@/components/share/ShareCardTrigger";
 import { NumberField } from "@/vendor/uiarc/registry/components/number-field/number-field";
 
 const CATEGORY_ICON_MAP: Record<string, React.ElementType> = {
@@ -103,6 +106,7 @@ export default function FinancePage() {
   const [form, setForm] = useState(newForm);
   const [saving, setSaving] = useState(false);
   const [saveCommitted, setSaveCommitted] = useState(false);
+  const [recordsBehindEditor, setRecordsBehindEditor] = useState<FinanceRecord[] | null>(null);
   const [dateRange, setDateRange] = useState<DateRange | null>(null);
   const [activeCategory, setActiveCategory] = useState<string | null>(null);
   const [scrub, setScrub] = useState<{ value: number; label: string } | null>(null);
@@ -111,7 +115,8 @@ export default function FinancePage() {
   const returnFocusRef = useRef<HTMLElement | null>(null);
   const { toast } = useToast();
 
-  const { data: records = [], isLoading, error, refetch } = useFinanceByMonth(year, month);
+  const { data: currentRecords = [], isLoading, error, refetch } = useFinanceByMonth(year, month);
+  const records = recordsBehindEditor ?? currentRecords;
   const { data: settings } = useSettings();
   const createMutation = financeHooks.useCreate();
   const updateMutation = financeHooks.useUpdate();
@@ -175,15 +180,10 @@ export default function FinancePage() {
     return [...groups.entries()].sort(([a], [b]) => a.localeCompare(b));
   }, [scopedRecords]);
 
-  useLayoutEffect(() => {
-    if (dialogOpen || !returnFocusRef.current) return;
-    returnFocusRef.current.focus();
-    returnFocusRef.current = null;
-  }, [dialogOpen]);
-
   const resetForm = () => {
     saveInFlight.current = false;
     setSaveCommitted(false);
+    setRecordsBehindEditor(null);
     setEditingItem(null);
     setForm(newForm());
   };
@@ -228,6 +228,8 @@ export default function FinancePage() {
     }
 
     saveInFlight.current = true;
+    // Keep the background anchored until the user leaves the saved confirmation.
+    setRecordsBehindEditor(records);
     setSaving(true);
     try {
       const payload = {
@@ -244,7 +246,8 @@ export default function FinancePage() {
       setSaveCommitted(true);
     } catch (error: unknown) {
       saveInFlight.current = false;
-      toast({ title: t("保存失败", "Save failed"), description: error instanceof Error ? error.message : undefined, variant: "destructive" });
+      setRecordsBehindEditor(null);
+      toast({ title: t("保存失败", "Save failed"), description: getErrorMessage(error), variant: "destructive" });
       throw error;
     } finally {
       setSaving(false);
@@ -318,14 +321,16 @@ export default function FinancePage() {
           <input id="fin-notes" className="ledger-field" value={form.notes} onChange={event => setForm(current => ({ ...current, notes: event.target.value }))} />
         </div>
       </fieldset>
-      {saveCommitted && <Paragraph role="status" className="pb-1 text-sm text-muted-foreground">{t("记录已保存，关闭后可继续记账", "Record saved. Close this sheet to continue.")}</Paragraph>}
-      {formError && <p role="alert" className="text-sm text-destructive">{formError}</p>}
+      <div className="mt-2 min-h-10 text-sm">
+        {saveCommitted && <Paragraph role="status" className="text-muted-foreground">{t("记录已保存，关闭后可继续记账", "Record saved. Close this sheet to continue.")}</Paragraph>}
+        {formError && <p role="alert" className="break-words text-destructive">{formError}</p>}
+      </div>
       <ActionButton
         label={t("保存", "Save")}
         pendingLabel={t("保存中…", "Saving…")}
         successLabel={t("已保存", "Saved")}
         onAction={handleSave}
-        onActionError={error => setFormError(t("保存失败，请重试", "Save failed. Try again.") + " · " + (error instanceof Error ? error.message : String(error)))}
+        onActionError={error => setFormError(t("保存失败，请重试", "Save failed. Try again.") + " · " + getErrorMessage(error))}
         disabled={saveCommitted}
         className="mt-4 w-full justify-center"
       />
@@ -361,12 +366,12 @@ export default function FinancePage() {
   );
 
   return (
-    <AppLayout title={t("记账", "Finance")} description={t("让每一笔支出，都有迹可循。", "Make sense of where your money goes.")}
+    <AppLayout title={t("记账", "Finance")} titleAdornment={<ShareCardTrigger module="finance" />} description={t("让每一笔支出，都有迹可循。", "Make sense of where your money goes.")}
       actions={toolbar}>
       <>
-        <div className="mx-auto flex w-full max-w-7xl flex-col gap-5">
-
-          {records.length > 0 && <section className="life-stage grid gap-x-8 gap-y-4 lg:grid-cols-[minmax(0,0.95fr)_minmax(0,1.2fr)]" aria-label={t("支出概览", "Spending overview")}>
+        <div className="mx-auto flex w-full max-w-7xl flex-col">
+          <InFlowReveal open={records.length > 0}>
+          {records.length > 0 && <div className="pb-5"><section className="life-stage grid gap-x-8 gap-y-4 lg:grid-cols-[minmax(0,0.95fr)_minmax(0,1.2fr)]" aria-label={t("支出概览", "Spending overview")}>
             <div className="flex flex-wrap items-center gap-x-6 gap-y-3 border-b pb-4 lg:col-start-1">
               <div>
                 <Paragraph className="mb-1 text-sm text-muted-foreground">
@@ -419,7 +424,8 @@ export default function FinancePage() {
                 records={scopedRecords} label={pinnedLabel} onScrub={setScrub}
               />
             </div>
-          </section>}
+          </section></div>}
+          </InFlowReveal>
 
           <section className="space-y-2" aria-label={t("每周明细", "Weekly records")}>
             {weeklyGroups.length === 0 ? (
@@ -461,7 +467,7 @@ export default function FinancePage() {
                           {group.days < 7 && <span className="text-xs font-normal text-muted-foreground">{t(`${group.days} 天`, `${group.days} ${group.days === 1 ? "day" : "days"}`)}</span>}
                         </span>
                         <span className="flex items-center gap-2 text-sm">
-                          <span className="text-primary">¥{weekTotal.toFixed(2)}</span>
+                          <span className="min-w-[9ch] text-right tabular-nums text-primary">¥{weekTotal.toFixed(2)}</span>
                           <ChevronDown className="h-4 w-4 text-muted-foreground continuity-chevron" />
                         </span>
                       </CardContent>
@@ -517,6 +523,7 @@ export default function FinancePage() {
         <BottomSheet
           open={dialogOpen}
           onOpenChange={closeEditor}
+          returnFocusRef={returnFocusRef}
           title={`${editingItem ? t("编辑", "Edit") : t("新增", "New")} ${t("记录", "Record")}`}
           description={t("记录名称、金额、分类和日期。", "Record the name, amount, category, and date.")}
           detents={[0.72, 0.92]}

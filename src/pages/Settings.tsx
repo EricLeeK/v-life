@@ -985,7 +985,7 @@ function DataManagementSection() {
       <Card>
         <CardHeader><CardTitle className="text-base">{t("数据管理", "Data Management")}</CardTitle></CardHeader>
         <CardContent className="space-y-3">
-          <Button variant="secondary" aria-disabled={busy} aria-busy={busy} onClick={handleExport} className="w-full">
+          <Button variant="secondary" aria-disabled={busy} busy={busy} busyLabel={t("正在导出", "Exporting")} onClick={handleExport} className="w-full">
             <Download className="mr-2 h-4 w-4" />{t("导出备份", "Export backup")} (JSON)
           </Button>
           <BackupImport globalNotification />

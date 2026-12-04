@@ -48,6 +48,10 @@
     --ring: 240 10% 10%;
 
     --radius: 0.75rem;
+    --radius-micro: 0.375rem;
+    --radius-control: 0.625rem;
+    --radius-overlay: 0.875rem;
+    --radius-surface: 1.125rem;
 
     --sidebar-foreground: 240 5% 43%;
     --sidebar-primary: 240 10% 10%;
@@ -127,6 +131,11 @@
     /* Sheets, full-screen and page transitions. */
     --duration-lg: 400ms;
     --duration-lg-exit: 350ms;
+    --duration-menu-enter: 360ms;
+    --duration-tooltip-enter: 140ms;
+    --duration-disclosure-enter: 280ms;
+    --duration-disclosure-exit: 200ms;
+    --duration-directional: 240ms;
 
     --motion-safe: 1;
   }
@@ -363,17 +372,14 @@
     list-style: none;
   }
 
-  /* ============ 列表入场动效（fade-up 全量错落） ============ */
-  /* 每个条目传 --i 序号，calc 算出唯一延迟 → 任意长度都逐条错落，无 burst */
-  /* min() 封顶 30 条（1500ms），防止超长列表尾部等太久 */
-  /* 用长属性 + !important：避免和元素上并存的 Tailwind duration-* 冲突（duration-* 会把 animation-duration 压成 0.2s） */
-  /* @keyframes fade-up 定义在文件顶部（顶层），不依赖 Tailwind 按需生成 */
+  /* Only the first eight newly mounted rows enter with motion. */
   .enter-up {
+    --row-entry-enabled: clamp(0, calc(8 - var(--i, 0)), 1);
     animation-name: fade-up;
-    animation-duration: var(--duration-md) !important;
+    animation-duration: calc(var(--row-entry-enabled) * var(--duration-directional)) !important;
     animation-timing-function: var(--ease-out);
     animation-fill-mode: both;
-    animation-delay: calc(min(var(--i, 0), 30) * 50ms);
+    animation-delay: calc(var(--row-entry-enabled) * var(--i, 0) * 30ms);
   }
 
   /* Premium card —— warm identity expressed through theme tokens */
@@ -754,8 +760,8 @@ svg.lucide-trash-2, svg.lucide-trash2, svg.lucide-trash { color: hsl(var(--muted
 .warehouse-project-task-title.is-complete { text-decoration: line-through; color: hsl(var(--muted-foreground)); }
 .warehouse-project-head:focus-visible, .warehouse-project-check:focus-visible { outline: 2px solid hsl(var(--ring)); outline-offset: -2px; }
 @media (prefers-reduced-motion: no-preference) {
-  .warehouse-project-list { transition: grid-template-rows var(--duration-sm) var(--ease-out); }
-  .warehouse-project-list[data-collapsed] { transition-duration: var(--duration-sm-exit); transition-timing-function: var(--ease-in); }
+  .warehouse-project-list { transition: grid-template-rows var(--duration-disclosure-enter) var(--ease-out); }
+  .warehouse-project-list[data-collapsed] { transition-duration: var(--duration-disclosure-exit); transition-timing-function: var(--ease-in); }
   .warehouse-project-chevron { transition: transform var(--duration-sm) var(--ease-out-strong); }
 }
 @media (max-width: 480px) {
@@ -953,114 +959,5 @@ svg.lucide-trash-2, svg.lucide-trash2, svg.lucide-trash { color: hsl(var(--muted
   .sidebar-brand-wordmark {
     transition: none !important;
     filter: none !important;
-  }
-}
-
-
-/* ============ Guest Tour Floating Acrylic Pill & Expand/Collapse Morph ============ */
-.demo-acrylic-pill {
-  background: linear-gradient(180deg, rgb(232 237 246 / 0.84), rgb(221 227 239 / 0.78));
-  -webkit-backdrop-filter: blur(22px) saturate(165%);
-  backdrop-filter: blur(22px) saturate(165%);
-  border: 1px solid rgb(15 23 42 / 0.14);
-  box-shadow:
-    inset 0 1.5px 0 rgb(255 255 255 / 0.82),
-    inset 0 -1px 0 rgb(15 23 42 / 0.06),
-    0 4px 12px -2px rgb(15 23 42 / 0.1),
-    0 18px 42px -10px rgb(15 23 42 / 0.22);
-}
-
-.dark .demo-acrylic-pill {
-  background: linear-gradient(180deg, rgb(58 65 82 / 0.82), rgb(45 51 66 / 0.78));
-  -webkit-backdrop-filter: blur(22px) saturate(160%);
-  backdrop-filter: blur(22px) saturate(160%);
-  border: 1px solid rgb(255 255 255 / 0.22);
-  box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.28),
-    inset 0 -1px 0 rgb(0 0 0 / 0.3),
-    0 8px 20px -4px rgb(0 0 0 / 0.45),
-    0 22px 48px -10px rgb(0 0 0 / 0.72);
-}
-
-.demo-acrylic-shell {
-  border-radius: 20px;
-  will-change: width, height, border-radius;
-  transition:
-    width 340ms cubic-bezier(0.22, 1, 0.36, 1),
-    height 340ms cubic-bezier(0.22, 1, 0.36, 1),
-    border-radius 340ms cubic-bezier(0.22, 1, 0.36, 1),
-    background-color 200ms var(--ease-out, ease),
-    box-shadow 200ms var(--ease-out, ease);
-}
-
-.demo-acrylic-shell[data-minimized="true"] {
-  border-radius: 18px;
-}
-
-.demo-acrylic-full,
-.demo-acrylic-mini {
-  will-change: opacity, transform, filter;
-}
-
-/* Expanded card: arrives gently staggered after shell opens; exits fast before shell shrinks */
-.demo-acrylic-full {
-  opacity: 1;
-  transform: translate3d(0, 0, 0) scale(1);
-  filter: blur(0px);
-  pointer-events: auto;
-  transition:
-    opacity 240ms cubic-bezier(0.22, 1, 0.36, 1) 70ms,
-    transform 280ms cubic-bezier(0.22, 1, 0.36, 1) 70ms,
-    filter 240ms cubic-bezier(0.22, 1, 0.36, 1) 70ms;
-}
-
-.demo-acrylic-shell[data-minimized="true"] .demo-acrylic-full {
-  opacity: 0;
-  transform: translate3d(6px, 4px, 0) scale(0.94);
-  filter: blur(4px);
-  pointer-events: none;
-  transition:
-    opacity 130ms cubic-bezier(0.4, 0, 1, 1) 0ms,
-    transform 150ms cubic-bezier(0.4, 0, 1, 1) 0ms,
-    filter 130ms cubic-bezier(0.4, 0, 1, 1) 0ms;
-}
-
-/* Minimized pill: disappears fast when expanding; sharpens in cleanly when collapsed */
-.demo-acrylic-mini {
-  opacity: 0;
-  transform: translate3d(-4px, 0, 0) scale(0.9);
-  filter: blur(3px);
-  pointer-events: none;
-  transition:
-    opacity 110ms cubic-bezier(0.4, 0, 1, 1) 0ms,
-    transform 130ms cubic-bezier(0.4, 0, 1, 1) 0ms,
-    filter 110ms cubic-bezier(0.4, 0, 1, 1) 0ms;
-}
-
-.demo-acrylic-shell[data-minimized="true"] .demo-acrylic-mini {
-  opacity: 1;
-  transform: translate3d(0, 0, 0) scale(1);
-  filter: blur(0px);
-  pointer-events: auto;
-  transition:
-    opacity 220ms cubic-bezier(0.22, 1, 0.36, 1) 90ms,
-    transform 260ms cubic-bezier(0.22, 1, 0.36, 1) 90ms,
-    filter 220ms cubic-bezier(0.22, 1, 0.36, 1) 90ms;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .demo-acrylic-shell,
-  .demo-acrylic-full,
-  .demo-acrylic-mini {
-    transition: none !important;
-    filter: none !important;
-  }
-}
-
-@media (prefers-reduced-transparency: reduce) {
-  .demo-acrylic-pill {
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
-    background: hsl(var(--card));
   }
 }

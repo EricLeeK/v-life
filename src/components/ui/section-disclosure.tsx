@@ -3,7 +3,7 @@ import { useId, type ReactNode } from "react";
 import { AnimatePresence, motion, useIsPresent, useReducedMotion } from "motion/react";
 import { ChevronDown } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { curve, motionTokens } from "@/lib/motion-tokens";
+import { curve, durationMs, motionTokens } from "@/lib/motion-tokens";
 
 interface SectionDisclosureProps {
   title: string;
@@ -20,7 +20,10 @@ function DisclosurePanel({ id, children }: { id: string; children: ReactNode }) 
   const present = useIsPresent();
   const reduced = useReducedMotion();
   return (
-    <motion.div id={`${id}-panel`} role="region" aria-labelledby={`${id}-heading`} aria-hidden={!present} inert={!present} initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={reduced ? { height: { duration: 0 }, opacity: { duration: .15 } } : present ? { height: motionTokens.transition.enter, opacity: { duration: .2, ease: curve.out } } : { height: motionTokens.transition.exit, opacity: { duration: .12, ease: curve.in } }} className="overflow-hidden">
+    <motion.div id={`${id}-panel`} role="region" aria-labelledby={`${id}-heading`} aria-hidden={!present} inert={!present} initial={{ height: 0, opacity: 0 }}
+      animate={{ height: "auto", opacity: 1, transition: { duration: reduced ? 0 : durationMs.disclosureIn / 1000, ease: curve.out } }}
+      exit={{ height: 0, opacity: 0, transition: { duration: reduced ? 0 : durationMs.disclosureOut / 1000, ease: curve.in } }}
+      className="overflow-hidden">
       <div className="pt-4 pb-1 px-px">{children}</div>
     </motion.div>
   );

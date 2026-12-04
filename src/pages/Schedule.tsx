@@ -1,4 +1,3 @@
-import { Loader2 as SaveSpinner } from "lucide-react";
 import { useDelayedBusy } from "@/hooks/useDelayedBusy";
 import { useReadFeedback } from "@/hooks/useReadFeedback";
 import { ReadFailure } from "@/components/ui/read-failure";
@@ -8,8 +7,8 @@ import { AnimatePresence } from "motion/react";
 import { useWarehouseProjectTasks } from "@/hooks/useProjectToday";
 import { Heading, Paragraph } from "@/components/ui/typography";
 import { useState, useRef, useCallback, useMemo, useEffect, useLayoutEffect } from "react";
-import { continuityDurationMs, continuousMotionAllowed } from "@/lib/continuity";
-import { cssCurve } from "@/lib/motion-tokens";
+import { continuousMotionAllowed } from "@/lib/continuity";
+import { cssCurve, durationMs } from "@/lib/motion-tokens";
 import { useLocation } from "react-router-dom";
 import { useLang } from "@/contexts/LanguageContext";
 import { AppLayout } from "@/components/AppLayout";
@@ -31,6 +30,7 @@ import { useToast } from "@/hooks/use-toast";
 import ConfirmMorph from "@/vendor/uiarc/registry/components/confirm-morph/confirm-morph";
 import { format, addDays, subDays, addWeeks, subWeeks, addMonths, subMonths, startOfWeek, endOfWeek, startOfMonth, endOfMonth } from "date-fns";
 import { zhCN } from "date-fns/locale";
+import { ShareCardTrigger } from "@/components/share/ShareCardTrigger";
 import { DayColumn } from "@/components/schedule/DayColumn";
 import { MonthView } from "@/components/schedule/MonthView";
 import { HOUR_HEIGHT, VISIBLE_START, TOTAL_HOURS, IMPORTANCE_COLORS, timeToY } from "@/components/schedule/EventBlock";
@@ -168,14 +168,14 @@ export default function SchedulePage() {
     const kind = pendingStepRef.current;
     pendingStepRef.current = null;
     if (!kind || !calendarStageRef.current || !continuousMotionAllowed()) return;
-    const dx = kind === "next" ? 18 : kind === "prev" ? -18 : 0;
+    const dx = kind === "next" ? 8 : kind === "prev" ? -8 : 0;
     const dy = kind === "mode" ? 8 : 0;
     const anim = calendarStageRef.current.animate(
       [
         { opacity: 0.45, transform: `translate3d(${dx}px, ${dy}px, 0)` },
         { opacity: 1, transform: "translate3d(0, 0, 0)" },
       ],
-      { duration: continuityDurationMs("inScreen"), easing: cssCurve.inOut },
+      { duration: durationMs.directional, easing: cssCurve.inOut },
     );
     return () => anim.cancel();
   }, [baseDate, viewMode]);
@@ -285,7 +285,6 @@ export default function SchedulePage() {
 
   const savingRef = useRef(false);
   const [saving, setSaving] = useState(false);
-  const showSaveWait = useDelayedBusy(saving);
   const handleSave = async () => {
     if (savingRef.current) return;
     setSaveError("");
@@ -507,7 +506,7 @@ export default function SchedulePage() {
 
   const eventActions = (
     <div className="flex gap-2">
-      <Button onClick={handleSave} aria-busy={saving} aria-disabled={saving} className="flex-1">{showSaveWait && <SaveSpinner aria-hidden="true" className="h-4 w-4 animate-spin motion-reduce:animate-none" />}{t("保存", "Save")}{editingIsSeries ? t("（整个系列）", " (entire series)") : ""}</Button>
+      <Button onClick={handleSave} busy={saving} busyLabel={t("正在保存", "Saving")} aria-disabled={saving} className="flex-1">{t("保存", "Save")}{editingIsSeries ? t("（整个系列）", " (entire series)") : ""}</Button>
       {editingItem && (
         <ConfirmMorph
           className="confirm-quiet"
@@ -682,9 +681,12 @@ export default function SchedulePage() {
       <div className="flex h-[calc(100svh-8rem)] md:h-full flex-col gap-2.5 px-4 py-3 sm:px-6 lg:px-8 overflow-hidden">
         {/* Compact header + toolbar in one row */}
         <div className="flex items-center gap-2 flex-wrap shrink-0">
-          <Heading as="h1" className="heading-font text-lg sm:text-xl font-semibold tracking-tight text-foreground mr-2 shrink-0">
-            {t("日程计划", "Schedule")}
-          </Heading>
+          <div className="flex shrink-0 items-center gap-1.5">
+            <Heading as="h1" className="heading-font text-lg sm:text-xl font-semibold tracking-tight text-foreground shrink-0">
+              {t("日程计划", "Schedule")}
+            </Heading>
+            <ShareCardTrigger module="schedule" />
+          </div>
           <Button variant="secondary" size="icon" className="h-8 w-8" onClick={goBack} aria-label={t("上一页", "Previous")}><ChevronLeft className="h-4 w-4" /></Button>
           <Button variant="secondary" size="sm" className="h-8" onClick={goToday}>
             {viewMode === "week"

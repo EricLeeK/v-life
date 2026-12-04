@@ -40,6 +40,7 @@ const DialogContent = React.forwardRef<
       <DialogOverlay />
       <DialogPrimitive.Content
         ref={setRefs}
+        data-restore-dialog-focus
         className={cn(
           "fixed inset-0 z-50 m-auto grid h-fit max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] max-w-lg gap-4 rounded-xl border border-[var(--line)] bg-background p-6 shadow-[var(--shadow-overlay)] sm:rounded-lg",
           className,

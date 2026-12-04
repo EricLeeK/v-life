@@ -126,11 +126,10 @@ export default function ZodiacPage() {
             {lang === "zh" ? ZODIAC_LABELS[sign].zh : ZODIAC_LABELS[sign].en}
             {loadingHoro ? (lang === "zh" ? " · 拉取中…" : " · Loading…") : ""}
           </Paragraph>
-          {loadError && !horoscope && (
-            <Paragraph className="mb-3 text-[13px] text-[#d17847]">
-              {t("未能拉取网上日运，以下为本地底稿", "Could not fetch live horoscope — draft shown")}
-            </Paragraph>
-          )}
+          <Paragraph role={loadError && !horoscope ? "status" : undefined}
+            className={`mb-3 text-[13px] text-[#d17847] ${loadError && !horoscope ? "" : "invisible"}`}>
+            {t("未能拉取网上日运，以下为本地底稿", "Could not fetch live horoscope — draft shown")}
+          </Paragraph>
           <Paragraph className="max-w-3xl text-[15px] leading-relaxed text-muted-foreground">{partial || body}</Paragraph>
           <div className="mt-5 flex flex-wrap gap-2">
             <Button onClick={() => void polish()} disabled={loading || loadingHoro}>

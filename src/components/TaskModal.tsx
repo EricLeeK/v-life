@@ -1,5 +1,4 @@
 import { useDelayedBusy } from "@/hooks/useDelayedBusy";
-import { Loader2 as BusyIcon } from "lucide-react";
 import { Paragraph } from "@/components/ui/typography";
 import { useState, useEffect } from "react";
 import {
@@ -217,8 +216,8 @@ export function TaskModal({
             <Paragraph className="text-[11px] text-muted-foreground mt-2">{t("自动：里程碑使用鼠尾草纹理，其他事项保持简洁。", "Auto: sage for milestones; other items stay plain.")}</Paragraph>
           </fieldset>
           {saveError && <p role="alert" className="text-sm text-destructive">{saveError}</p>}
-          <Button aria-busy={pending} aria-disabled={pending} disabled={!form.title.trim()} onClick={() => { if (!pending) handleSave(); }} className="w-full bg-primary hover:bg-primary/90 text-primary-foreground">
-            {showWait && <BusyIcon aria-hidden="true" className="h-4 w-4 animate-spin motion-reduce:animate-none" />}{initial ? t("保存修改", "Save") : t("创建工作项", "Create Item")}
+          <Button aria-busy={pending} aria-disabled={pending} busy={showWait} busyLabel={t("正在保存", "Saving")} disabled={!form.title.trim()} onClick={() => { if (!pending) handleSave(); }} className="w-full bg-primary hover:bg-primary/90 text-primary-foreground">
+            {initial ? t("保存修改", "Save") : t("创建工作项", "Create Item")}
           </Button>
         </div>
       </DialogContent>

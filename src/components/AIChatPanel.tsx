@@ -14,6 +14,7 @@ import {
   recordOriginElement,
   useShellStepBack,
 } from "@/lib/continuity";
+import { cssCurve, durationMs } from "@/lib/motion-tokens";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
@@ -378,6 +379,7 @@ export function AIChatPanel({ initialOpen = false, initialOrigin, showLauncher =
   const backdropRef = useRef<HTMLDivElement>(null);
   const dockRef = useRef<HTMLDivElement>(null);
   const pillShellRef = useRef<HTMLDivElement>(null);
+  const closingPillRect = useRef<DOMRect | null>(null);
   const metalEdgeRef = useRef<HTMLDivElement>(null);
   const pillRestRef = useRef<HTMLButtonElement>(null);
   const cardOpenRef = useRef<HTMLDivElement>(null);
@@ -408,11 +410,13 @@ export function AIChatPanel({ initialOpen = false, initialOrigin, showLauncher =
   }, []);
 
   const closePanel = useCallback(() => {
+    closingPillRect.current = pillShellRef.current?.getBoundingClientRect() ?? null;
     window.cancelAnimationFrame(pillAnimRafRef.current);
     setBlurSettled(false);
     setStageRevealed(false);
     setIsOpen(false);
     requestAnimationFrame(() => {
+      if (dockRef.current?.dataset.open !== "false") return;
       const returnTarget = (showLauncher ? launcherRef.current : null) ??
         (typeof document !== "undefined" ? document.querySelector<HTMLElement>("[data-ai-chat-origin]") : null);
       returnTarget?.focus({ preventScroll: true });
@@ -1218,11 +1222,23 @@ export function AIChatPanel({ initialOpen = false, initialOrigin, showLauncher =
     window.cancelAnimationFrame(pillAnimRafRef.current);
 
     if (!isOpen) {
+      const from = closingPillRect.current;
+      closingPillRect.current = null;
       if (shell) {
         shell.style.transform = "";
         shell.style.borderRadius = "";
       }
       if (edge) edge.style.opacity = "0";
+      if (shell && from && !prefersReducedMotionNow() && typeof shell.animate === "function") {
+        const to = shell.getBoundingClientRect();
+        if (to.width && to.height) {
+          const animation = shell.animate([
+            { transformOrigin: "0 0", transform: `translate(${from.x - to.x}px,${from.y - to.y}px) scale(${from.width / to.width},${from.height / to.height})` },
+            { transformOrigin: "0 0", transform: "none" },
+          ], { duration: durationMs.directional, easing: cssCurve.outStrong });
+          return () => animation.cancel();
+        }
+      }
       return;
     }
 

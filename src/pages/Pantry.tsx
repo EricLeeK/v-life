@@ -179,8 +179,9 @@ export default function PantryPage() {
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
             <Input placeholder={t("搜索食材...", "Search pantry...")} value={search} onChange={(e) => setSearch(e.target.value)} className="pl-9" />
           </div>
-          <ArcScope>
+          <ArcScope className="min-w-0 max-w-full">
             <SegmentedControl
+              className={lang === "en" ? "pantry-expiry-filters" : undefined}
               label={t("按保质期筛选", "Filter by expiry")}
               value={filter}
               onValueChange={setFilter}
@@ -241,14 +242,14 @@ export default function PantryPage() {
                           <div className="row-main">
                             <span className="row-title truncate">{item.name}</span>
                             {item.quantity && <span className="row-meta">{item.quantity}</span>}
-                            <span className="ml-auto flex items-baseline gap-3 sm:grid sm:grid-cols-[6.5rem_8.5rem]">
+                            {(status.tone !== "ok" || item.expiry_date) && <span className="ml-auto flex basis-full items-baseline gap-3 sm:grid sm:basis-auto sm:grid-cols-[6.5rem_8.5rem]">
                               <span>{status.tone !== "ok" && <span className={`status-text tone-${status.tone}`}>{statusLabel(status.label)}</span>}</span>
                               {item.expiry_date && (
                                 <span className="row-meta sm:text-right">
                                   {format(parseISO(item.expiry_date.slice(0, 10)), "MM/dd")}{note && ` · ${note}`}
                                 </span>
                               )}
-                            </span>
+                            </span>}
                           </div>
                           <div className="row-actions">
                             <Button variant="ghost" size="icon" aria-label={t("编辑食材", "Edit item")} className="h-8 w-8" onClick={() => openEdit(item)}><Edit2 className="h-3.5 w-3.5" /></Button>

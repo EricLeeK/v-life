@@ -1,5 +1,4 @@
 import { useDelayedBusy } from "@/hooks/useDelayedBusy";
-import { Loader2 as BusyIcon } from "lucide-react";
 import { CategoryInput } from "./TaskCategoryInput";
 import { taskCategories } from "@/lib/taskCategories";
 import { useState, useEffect } from "react";
@@ -214,8 +213,8 @@ export function ProjectModal({ open, onOpenChange, onSave, initial, pending = fa
             </Button>}
           </div>
           {saveError && <p role="alert" className="text-sm text-destructive">{saveError}</p>}
-          <Button aria-busy={pending} aria-disabled={pending} disabled={!form.name.trim()} onClick={() => { if (!pending) handleSave(); }} className="w-full bg-primary hover:bg-primary/90 text-primary-foreground">
-            {showWait && <BusyIcon aria-hidden="true" className="h-4 w-4 animate-spin motion-reduce:animate-none" />}{initial ? t("保存修改", "Save") : t("创建项目", "Create Project")}
+          <Button aria-busy={pending} aria-disabled={pending} busy={showWait} busyLabel={t("正在保存", "Saving")} disabled={!form.name.trim()} onClick={() => { if (!pending) handleSave(); }} className="w-full bg-primary hover:bg-primary/90 text-primary-foreground">
+            {initial ? t("保存修改", "Save") : t("创建项目", "Create Project")}
           </Button>
         </div>
       </DialogContent>

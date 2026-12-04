@@ -6,11 +6,12 @@ import { Suspense } from "react";
 import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { AppSidebar } from "@/components/AppSidebar";
 import { MobileNav } from "@/components/MobileNav";
+import { DemoBanner } from "@/components/DemoBanner";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useLang } from "@/contexts/LanguageContext";
 import { AppCommandPalette } from "@/components/arc/AppCommandPalette";
 import { RouteLoadBoundary } from "@/components/RouteLoadBoundary";
-import { isFullBleedPath, routeSkeletonSpec } from "@/components/routeSkeletons";
+import { isFullBleedPath, RouteSkeleton, routeSkeletonSpec } from "@/components/routeSkeletons";
 import { cn } from "@/lib/utils";
 import { HairlineFigure, type HairlineName } from "@/components/concepts/HairlineFigure";
 import { installContinuityOriginTracker, prefersReducedMotionNow, useSharedElement } from "@/lib/continuity";
@@ -18,12 +19,16 @@ import { installContinuityOriginTracker, prefersReducedMotionNow, useSharedEleme
 interface AppLayoutProps {
   children: React.ReactNode;
   title?: string;
+  /** Compact inline adornment placed directly beside the level-one page title (e.g. share icon). */
+  titleAdornment?: ReactNode;
   /** One line under the title: what this page is for. */
   description?: ReactNode;
   /** Primary page actions, aligned with the title. */
   actions?: ReactNode;
   /** A compact chapter illustration, only once content is available. */
   concept?: HairlineName;
+  /** Reduce the space between the page heading and the controls below it. */
+  compactHeader?: boolean;
   /** Pages that draw their own level-one heading (home greeting, archive, fortune) turn this off. */
   header?: boolean;
   /** 工作台页面（学习笔记/项目管理）使用：内容贴满主区域，与顶部导航一体，无内边距 */
@@ -52,13 +57,16 @@ const AppShellContext =
   appShellGlobal[APP_SHELL_CONTEXT_KEY] ??
   (appShellGlobal[APP_SHELL_CONTEXT_KEY] = createContext<AppShellContextValue | null>(null));
 
-function PageHeader({ title, description, actions, concept }: { title: string; description?: ReactNode; actions?: ReactNode; concept?: HairlineName }) {
+function PageHeader({ title, titleAdornment, description, actions, concept, compactHeader }: Pick<AppLayoutProps, "titleAdornment" | "description" | "actions" | "concept" | "compactHeader"> & { title: string }) {
   const headingRef = useRef<HTMLHeadingElement>(null);
   useSharedElement("route-page-title", headingRef, { kind: "fullscreen", uniformScale: true });
   return (
-    <header className={cn("page-header", concept && "has-concept")}>
+    <header className={cn("page-header", concept && "has-concept", compactHeader && "page-header-compact")}>
       <div className="page-header-copy min-w-0">
-        <Heading ref={headingRef} as="h1" className="heading-font text-foreground">{title}</Heading>
+        <div className="flex items-center gap-2">
+          <Heading ref={headingRef} as="h1" className="heading-font text-foreground">{title}</Heading>
+          {titleAdornment}
+        </div>
         {description && <Paragraph>{description}</Paragraph>}
       </div>
       {actions && <div className="page-header-actions">{actions}</div>}
@@ -68,7 +76,7 @@ function PageHeader({ title, description, actions, concept }: { title: string; d
 }
 
 function PageFrame({
-  children, title, description, actions, concept, header = true, fullBleed = false,
+  children, title, titleAdornment, description, actions, concept, compactHeader, header = true, fullBleed = false,
 }: AppLayoutProps) {
   const isMobile = useIsMobile();
   const showPageHeader = !!title && header && !fullBleed;
@@ -77,13 +85,13 @@ function PageFrame({
   }
   return (
     <div className={isMobile ? "w-full p-4" : "w-full px-6 py-6 lg:px-10"} style={isMobile ? undefined : { maxWidth: "100rem" }}>
-      {showPageHeader && <PageHeader title={title!} description={description} actions={actions} concept={concept} />}
+      {showPageHeader && <PageHeader title={title!} titleAdornment={titleAdornment} description={description} actions={actions} concept={concept} compactHeader={compactHeader} />}
       {children}
     </div>
   );
 }
 
-const BAR_TITLE_CLASS = "text-[13px] font-medium text-muted-foreground";
+const BAR_TITLE_CLASS = "min-w-0 truncate text-[13px] font-medium text-muted-foreground";
 const TUCK_START = 14;
 const TUCK_END = 62;
 
@@ -169,15 +177,16 @@ function AppChrome({
   }, [isMobile, mainRef]);
 
   const bar = <BarTitle title={title} tucks={showPageHeader} scroller={scroller} asHeading={barAsHeading} />;
+  const actions = <div className="ml-auto flex shrink-0 items-center gap-1"><DemoBanner /><AppCommandPalette /></div>;
 
   if (isMobile) {
     return (
-      <div className="app-shell-frame min-h-screen bg-background text-foreground pb-16">
+      <div className="app-shell-frame mobile-app-shell min-h-screen bg-background text-foreground">
         <header
           className="sticky top-0 z-30 bg-background/90 backdrop-blur-md border-b border-border px-4 h-12 flex items-center"
         >
           {bar}
-          <AppCommandPalette />
+          {actions}
         </header>
         <main>{children}</main>
         <MobileNav />
@@ -193,7 +202,7 @@ function AppChrome({
           <header className="h-12 flex items-center border-b border-border px-4 gap-3 shrink-0 bg-background">
             <SidebarTrigger className="text-muted-foreground hover:text-foreground" />
             {bar}
-            <AppCommandPalette />
+            {actions}
           </header>
           <main ref={mainRef} className={`flex-1 min-h-0 bg-background ${fullBleed ? "overflow-auto [scrollbar-gutter:stable]" : "flex justify-center"}`}>
             {children}
@@ -208,7 +217,7 @@ function ShellOutlet() {
   const { pathname, key, search } = useLocation();
   return (
     <RouteLoadBoundary key={pathname}>
-      <Suspense fallback={null}>
+      <Suspense fallback={<RouteSkeleton pathname={pathname} />}>
         <SearchFocus key={new URLSearchParams(search).has("focus") ? key : pathname}><Outlet /></SearchFocus>
       </Suspense>
     </RouteLoadBoundary>
@@ -239,14 +248,14 @@ export function AppShell({ pending = false }: { pending?: boolean }) {
   return (
     <AppShellContext.Provider value={shell}>
       <AppChrome title={title} showPageHeader={showPageHeader} fullBleed={fullBleed} barAsHeading={pageFullBleed} mainRef={mainRef}>
-        {pending ? null : <ShellOutlet />}
+        {pending ? <RouteSkeleton pathname={pathname} /> : <ShellOutlet />}
       </AppChrome>
     </AppShellContext.Provider>
   );
 }
 
 export function AppLayout({
-  children, title, description, actions, concept, header = true, fullBleed = false,
+  children, title, titleAdornment, description, actions, concept, compactHeader, header = true, fullBleed = false,
 }: AppLayoutProps) {
   const shell = useContext(AppShellContext);
   const isMobile = useIsMobile();
@@ -260,7 +269,7 @@ export function AppLayout({
   }, [setChrome, title, header, fullBleed]);
 
   const frame = (
-    <PageFrame title={title} description={description} actions={actions} concept={concept} header={header} fullBleed={fullBleed}>
+    <PageFrame title={title} titleAdornment={titleAdornment} description={description} actions={actions} concept={concept} compactHeader={compactHeader} header={header} fullBleed={fullBleed}>
       {children}
     </PageFrame>
   );

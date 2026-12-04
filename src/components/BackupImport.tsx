@@ -48,7 +48,7 @@ export function BackupImport({ globalNotification = false }: { globalNotificatio
       event.currentTarget.value = "";
       if (file) void runImport(client, file, write);
     }} />
-    <Button variant="secondary" aria-disabled={busy} aria-busy={busy} className="w-full"
+    <Button variant="secondary" aria-disabled={busy} aria-busy={busy} busy={busy && showProgress} busyLabel={t("正在导入", "Importing")} className="w-full"
       onClick={() => { if (!busy) input.current?.click(); }}>
       <Upload className="mr-2 h-4 w-4" />{t("导入数据", "Import Data")} (JSON)
     </Button>

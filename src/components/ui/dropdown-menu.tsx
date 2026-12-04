@@ -3,8 +3,23 @@ import * as DropdownMenuPrimitive from "@radix-ui/react-dropdown-menu";
 import { Check, ChevronRight, Circle } from "lucide-react";
 
 import { cn } from "@/lib/utils";
+import { preserveSurfaceExitFrame } from "@/lib/surface-motion";
 
-const DropdownMenu = DropdownMenuPrimitive.Root;
+const MenuContentRef = React.createContext<React.MutableRefObject<HTMLDivElement | null> | null>(null);
+
+function DropdownMenu({ open, defaultOpen, onOpenChange, ...props }: React.ComponentProps<typeof DropdownMenuPrimitive.Root>) {
+  const content = React.useRef<HTMLDivElement | null>(null);
+  const [uncontrolledOpen, setOpen] = React.useState(defaultOpen ?? false);
+  return (
+    <MenuContentRef.Provider value={content}>
+      <DropdownMenuPrimitive.Root {...props} open={open ?? uncontrolledOpen} onOpenChange={next => {
+        if (!next) preserveSurfaceExitFrame(content.current);
+        if (open === undefined) setOpen(next);
+        onOpenChange?.(next);
+      }} />
+    </MenuContentRef.Provider>
+  );
+}
 
 const DropdownMenuTrigger = DropdownMenuPrimitive.Trigger;
 
@@ -57,15 +72,17 @@ const DropdownMenuContent = React.forwardRef<
   React.ComponentPropsWithoutRef<typeof DropdownMenuPrimitive.Content>
 >(({ className, sideOffset = 4, children, ...props }, ref) => {
   const innerRef = React.useRef<HTMLDivElement | null>(null);
+  const menuContent = React.useContext(MenuContentRef);
   const pillRef = React.useRef<HTMLSpanElement | null>(null);
 
   const setRefs = React.useCallback(
     (node: HTMLDivElement | null) => {
       innerRef.current = node;
+      if (menuContent) menuContent.current = node;
       if (typeof ref === "function") ref(node);
       else if (ref) (ref as React.MutableRefObject<HTMLDivElement | null>).current = node;
     },
-    [ref],
+    [menuContent, ref],
   );
 
   React.useLayoutEffect(() => {
@@ -95,6 +112,7 @@ const DropdownMenuContent = React.forwardRef<
     <DropdownMenuPrimitive.Portal>
       <DropdownMenuPrimitive.Content
         ref={setRefs}
+        data-restore-dialog-focus
         sideOffset={sideOffset}
         className={cn(
           "continuity-dropdown-panel group/dropdown relative z-50 min-w-[8rem] overflow-hidden rounded-md border bg-popover p-1 text-popover-foreground shadow-md",

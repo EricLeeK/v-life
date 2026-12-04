@@ -68,12 +68,22 @@
   max-height: min(24rem, var(--radix-select-content-available-height));
 }
 .paper-select-panel[data-state="open"] { animation: paper-menu-in var(--duration-sm) var(--ease-out); }
+.paper-select-popper[data-state="open"] { animation: continuity-menu-in var(--duration-menu-enter) var(--ease-out); }
 .paper-select-panel[data-state="closed"] { animation: paper-menu-out var(--duration-sm-exit) var(--ease-in); }
 .paper-select-item { transition: background-color var(--duration-press) var(--ease-out), color var(--duration-press) var(--ease-out); }
-.paper-select-item[data-state="checked"] { font-weight: 600; }
+.paper-select-item[data-state="checked"] { color: hsl(var(--foreground)); background-color: hsl(var(--accent) / 0.5); }
 .paper-select-item[data-highlighted] { background: hsl(var(--muted)); }
 .mobile-nav-surface { box-shadow: inset 0 0 0 1px hsl(var(--card-foreground) / .04); }
-.mobile-nav-item { -webkit-tap-highlight-color: transparent; }
+.mobile-nav-item { -webkit-tap-highlight-color: transparent; height: 100%; min-width: 0; }
+.mobile-nav-item > svg { flex: none; }
+.mobile-nav-label { min-height: 2.5em; line-height: 1.25; text-align: center; overflow-wrap: anywhere; }
+/* The English expiry labels keep their measured space while the Arc font loads. */
+.pantry-expiry-filters [data-value="全部"] { min-inline-size: calc(69px + var(--expiry-padding-adjustment, 0px)); }
+.pantry-expiry-filters [data-value="即将过期"] { min-inline-size: calc(138px + var(--expiry-padding-adjustment, 0px)); }
+.pantry-expiry-filters [data-value="已过期"] { min-inline-size: calc(96px + var(--expiry-padding-adjustment, 0px)); }
+@media (max-width: 380px) {
+  .pantry-expiry-filters { --expiry-padding-adjustment: -6px; }
+}
 @keyframes paper-menu-in { from { opacity: 0; scale: .97; } to { opacity: 1; scale: 1; } }
 @keyframes paper-menu-out { from { opacity: 1; scale: 1; } to { opacity: 0; scale: .98; } }
 @media (pointer: coarse) {

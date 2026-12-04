@@ -9,13 +9,14 @@ const PopoverTrigger = PopoverPrimitive.Trigger;
 
 const PopoverContent = React.forwardRef<
   React.ElementRef<typeof PopoverPrimitive.Content>,
-  React.ComponentPropsWithoutRef<typeof PopoverPrimitive.Content>
->(({ className, align = "center", sideOffset = 4, ...props }, ref) => (
+  React.ComponentPropsWithoutRef<typeof PopoverPrimitive.Content> & { menuMotion?: boolean }
+>(({ className, align = "center", sideOffset = 4, menuMotion = false, ...props }, ref) => (
   <PopoverPrimitive.Portal>
     <PopoverPrimitive.Content
       ref={ref}
       align={align}
       sideOffset={sideOffset}
+      data-menu-motion={menuMotion || undefined}
       className={cn(
         "continuity-popover-panel z-50 w-72 rounded-md border bg-popover p-4 text-popover-foreground shadow-md outline-none",
         className,

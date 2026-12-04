@@ -12,11 +12,13 @@ import { Plus, Trash2, Edit2, Coffee, Sun, Moon, Cookie, Dumbbell } from "lucide
 import { calorieHooks, useSettings } from "@/hooks/useData";
 import { WeeklyCalorieChart, MealDistributionChart } from "@/components/charts/CalorieCharts";
 import { useToast } from "@/hooks/use-toast";
+import { getErrorMessage } from "@/lib/errorMessage";
 import { format, addDays, subDays, parseISO } from "date-fns";
 import { zhCN } from "date-fns/locale";
 import ActionButton from "@/vendor/uiarc/registry/components/action-button/action-button";
 import AnimatedCounter from "@/vendor/uiarc/registry/components/animated-counter/animated-counter";
 import BottomSheet from "@/components/arc/OriginSheet";
+import { ShareCardTrigger } from "@/components/share/ShareCardTrigger";
 import ConfirmMorph from "@/vendor/uiarc/registry/components/confirm-morph/confirm-morph";
 import { NumberField } from "@/vendor/uiarc/registry/components/number-field/number-field";
 import SegmentedControl from "@/vendor/uiarc/registry/components/segmented-control/segmented-control";
@@ -145,20 +147,22 @@ export default function CaloriesPage() {
         <label htmlFor="cal-notes" className="mb-1 block text-sm font-medium">{t("备注", "Notes")}</label>
         <input id="cal-notes" className="ledger-field" value={form.notes} onChange={(event) => setForm({ ...form, notes: event.target.value })} />
       </div>
-      {formError && <p role="alert" className="text-sm text-destructive">{formError}</p>}
+      <div className="min-h-10">
+        {formError && <p role="alert" className="break-words text-sm text-destructive">{formError}</p>}
+      </div>
       <ActionButton
         label={t("保存", "Save")}
         pendingLabel={t("保存中…", "Saving…")}
         successLabel={t("已保存", "Saved")}
         onAction={handleSave}
-        onActionError={error => setFormError(t("保存失败，请重试", "Save failed. Try again.") + " · " + (error instanceof Error ? error.message : String(error)))}
+        onActionError={error => setFormError(t("保存失败，请重试", "Save failed. Try again.") + " · " + getErrorMessage(error))}
         className="w-full justify-center"
       />
     </div>
   );
 
   return (
-    <AppLayout title={t("热量记录", "Calories")} description={t("记下每一餐，慢慢找到自己的节奏。", "Find your rhythm, one meal at a time.")} concept={allCalorieRecords.length > 0 ? moduleFigure.calories : undefined}>
+    <AppLayout title={t("热量记录", "Calories")} titleAdornment={<ShareCardTrigger module="calories" />} compactHeader description={t("记下每一餐，慢慢找到自己的节奏。", "Find your rhythm, one meal at a time.")} concept={allCalorieRecords.length > 0 ? moduleFigure.calories : undefined}>
       <div className="space-y-4">
         <ArcScope>
           <SegmentedControl

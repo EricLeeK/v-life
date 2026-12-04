@@ -1,12 +1,11 @@
 "use client";
 
-import { useDelayedBusy } from "@/hooks/useDelayedBusy";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ButtonHTMLAttributes, RefObject } from "react";
 import { AnimatePresence, animate, motion, useMotionValue, useReducedMotion } from "motion/react";
 import type { TargetAndTransition, Variants } from "motion/react";
 import { ArrowRight } from "lucide-react";
-import { motionTokens } from "@/lib/motion-tokens";
+import { durationMs, motionTokens } from "@/lib/motion-tokens";
 import styles from "./action-button.module.css";
 
 export interface ActionButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, "onClick" | "onDrag" | "onDragEnd" | "onDragStart" | "onAnimationStart"> {
@@ -53,7 +52,7 @@ function useMorphWidth(content: RefObject<HTMLElement | null>, key: string, redu
       const next = entry.contentRect.width;
       if (!next || !measured || reduced || performance.now() > armedUntil.current) { measured = next > 0; width.jump(next || "auto"); delete slot.dataset.morphing; return; }
       slot.dataset.morphing = "";
-      animate(width, next, { ...motionTokens.spring.morph, onComplete: () => { delete slot.dataset.morphing; } });
+      animate(width, next, { duration: durationMs.actionResult / 1000, ease: [...motionTokens.ease.enter], onComplete: () => { delete slot.dataset.morphing; } });
     });
     observer.observe(node);
     return () => observer.disconnect();
@@ -105,13 +104,17 @@ export function ActionButton({ label, successLabel = "Saved", pendingLabel = "Sa
   const [state, setState] = useState<"idle" | "pending" | "success">("idle");
   const resetTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
+  const inFlight = useRef(false);
+  const pendingContent = useRef({ text: label, success: false });
   const reduceMotion = useReducedMotion() ?? false;
-  const text = state === "success" ? successLabel : label;
+  const text = state === "success" ? successLabel : state === "pending" ? pendingContent.current.text : label;
 
   useEffect(() => () => { if (resetTimer.current) clearTimeout(resetTimer.current); }, []);
 
   async function run() {
-    if (state === "pending") return;
+    if (inFlight.current) return;
+    inFlight.current = true;
+    pendingContent.current = { text, success: state === "success" };
     if (resetTimer.current) clearTimeout(resetTimer.current);
     setState("pending");
     try {
@@ -121,19 +124,21 @@ export function ActionButton({ label, successLabel = "Saved", pendingLabel = "Sa
     } catch (error) {
       setState("idle");
       onActionError?.(error);
+    } finally {
+      inFlight.current = false;
     }
   }
 
   const pending = state === "pending";
-  const showSpinner = useDelayedBusy(pending);
-  const arrow = !showSpinner && state !== "success";
+  const arrow = pending ? !pendingContent.current.success : state !== "success";
 
   // Pending stays focusable (aria-disabled instead of disabled), so a keyboard user keeps focus through the whole save.
   return <motion.button {...props} ref={buttonRef} tabIndex={props.tabIndex ?? 0} type={props.type ?? "button"} className={[styles.button, className].filter(Boolean).join(" ")} disabled={disabled} aria-disabled={pending ? true : props["aria-disabled"]} aria-busy={pending} data-state={state} onClick={run} custom={buttonRef} variants={pressVariants} whileTap={reduceMotion || disabled || pending ? undefined : "pressed"} transition={motionTokens.spring.snappy}>
     <span className={styles.content} aria-hidden="true">
       <MorphText text={text} reduced={reduceMotion} />
-      <span className={styles.iconSlot}><AnimatePresence initial={false}><motion.span key={showSpinner ? "spinner" : arrow ? "arrow" : "success"} className={styles.phase} initial={reduceMotion ? fadeIn : arrow ? arrowIn : iconIn} animate={iconRest} exit={reduceMotion ? fadeOut : arrow ? arrowOut : iconOut} transition={reduceMotion ? { duration: motionTokens.duration.instant } : iconEnter}>{showSpinner ? <span className={styles.spinner} /> : !arrow ? <DrawnCheck reduced={reduceMotion} /> : <ArrowRight className={styles.arrow} width={17} height={17} />}</motion.span></AnimatePresence></span>
+      <span className={styles.iconSlot}><AnimatePresence initial={false}><motion.span key={arrow ? "arrow" : "success"} className={styles.phase} initial={reduceMotion ? fadeIn : arrow ? arrowIn : iconIn} animate={iconRest} exit={reduceMotion ? fadeOut : arrow ? arrowOut : iconOut} transition={reduceMotion ? { duration: motionTokens.duration.instant } : iconEnter}>{arrow ? <ArrowRight className={styles.arrow} width={17} height={17} /> : <DrawnCheck reduced={reduceMotion} />}</motion.span></AnimatePresence></span>
     </span>
+    {pending && <span className={styles.spinner} aria-hidden="true" />}
     <span className={styles.visuallyHidden}>{label}</span>
     <span className={styles.visuallyHidden} role="status">{state === "pending" ? pendingLabel : state === "success" ? successLabel : ""}</span>
   </motion.button>;

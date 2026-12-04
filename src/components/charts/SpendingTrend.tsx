@@ -43,11 +43,14 @@ export function SpendingTrend({ records, label, onScrub }: {
   const [plotHeight, setPlotHeight] = useState(220);
   useLayoutEffect(() => {
     const node = plot.current;
-    if (!node || typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(() => {
+    if (!node) return;
+    const measure = () => {
       // The chart reserves another 26px below its plot for date labels.
       setPlotHeight(Math.max(220, node.clientHeight - 26));
-    });
+    };
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
     observer.observe(node);
     return () => observer.disconnect();
   }, []);

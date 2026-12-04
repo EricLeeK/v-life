@@ -9,7 +9,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { approveAgent, oauthClientId, type AgentPermissions } from "@/lib/agentConnections";
 
 export default function OAuthConsentPage() {
-  const { user, loading } = useAuth();
+  const { user } = useAuth();
   const [params] = useSearchParams();
   const navigate = useNavigate();
   const authorizationId = params.get("authorization_id");
@@ -18,10 +18,6 @@ export default function OAuthConsentPage() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [permissions, setPermissions] = useState<AgentPermissions>({ read_enabled: true, write_enabled: false, delete_enabled: false });
-
-  useEffect(() => {
-    if (!loading && !user) navigate(`/auth?returnTo=${encodeURIComponent(`/oauth/consent?${params.toString()}`)}`, { replace: true });
-  }, [loading, user, navigate, params]);
 
   useEffect(() => {
     if (!authorizationId || !user) return;
@@ -56,7 +52,6 @@ export default function OAuthConsentPage() {
     finally { setBusy(false); }
   };
 
-  if (loading || !user) return <div className="p-8 text-center">加载中…</div>;
   if (!authorizationId) return <div className="min-h-screen flex items-center justify-center bg-background p-4"><Card className="w-full max-w-lg">
     <CardHeader><CardTitle>这个连接没有完成</CardTitle></CardHeader>
     <CardContent className="space-y-4">

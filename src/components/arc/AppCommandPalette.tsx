@@ -193,6 +193,7 @@ export function AppCommandPalette() {
           placeholder={t("搜索待办、记账、日程…", "Search tasks, finance, schedule…")}
           emptyMessage={query => content.loading && searching ? t("正在搜索内容…","Searching content…") : t(`没有找到「${query}」`, `No results for “${query}”`)}
           renderEmpty={message => <EmptyState size="menu" title={message} />}
+          resultsSupplement={searching && content.failed ? <p role="status" className="px-4 py-2 text-sm">{t("部分内容读取失败，请重新打开搜索重试。","Some content could not be loaded. Reopen search to retry.")}</p> : null}
           onClose={() => closePalette(true)}
           onSelect={item => {
             const activeRow = dialog.current?.querySelector<HTMLElement>('[aria-selected="true"]');
@@ -201,7 +202,6 @@ export function AppCommandPalette() {
             navigate(item.href ?? item.id);
           }}
         />}
-        {searching && content.failed && <p role="status" className="px-4 py-2 text-sm">{t("部分内容读取失败，请重新打开搜索重试。","Some content could not be loaded. Reopen search to retry.")}</p>}
       </div>
       <div aria-hidden="true" onClick={() => closePalette()} className="command-palette-scrim fixed inset-0 z-[60] bg-black/10 dark:bg-black/30" />
     </>, document.body)}

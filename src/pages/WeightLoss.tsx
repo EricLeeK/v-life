@@ -29,6 +29,7 @@ import AnimatedCounter from "@/vendor/uiarc/registry/components/animated-counter
 import SegmentedControl from "@/vendor/uiarc/registry/components/segmented-control/segmented-control";
 import { useToast } from "@/hooks/use-toast";
 import { useLocalDate } from "@/hooks/useLocalDate";
+import { ShareCardTrigger } from "@/components/share/ShareCardTrigger";
 
 // ========== Hooks ==========
 function useWeightRecords() {
@@ -570,7 +571,7 @@ export default function WeightLossPage() {
   };
 
   return (
-    <AppLayout title={t("减肥专项", "Weight Loss")}>
+    <AppLayout title={t("减肥专项", "Weight Loss")} titleAdornment={<ShareCardTrigger module="weight" />}>
       <div className="space-y-4">
         {settings && !showSettingsSkeleton ? <FastingTimer startHour={startHour} startMinute={startMinute} /> :
           <CollectionFeedback loading={!error && (readingSettings || showSettingsSkeleton)} error={!settings} errorTitle={t("暂时无法读取断食和体重目标设置", "Fasting and target weight settings could not be loaded")} retry={refetch}

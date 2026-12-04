@@ -42,6 +42,8 @@ export interface DateRangePickerProps {
   presets?: DateRangePreset[];
   minDate?: Date;
   maxDate?: Date;
+  /** Maximum inclusive day span allowed in range mode; locks days outside [anchor - (N-1), anchor + (N-1)] once start is picked. */
+  maxSpanDays?: number;
   /** 0 is Sunday, 1 is Monday. Defaults to 0. */
   weekStartsOn?: 0 | 1;
   locale?: string;
@@ -70,6 +72,8 @@ const fromKey = (key: string) => { const [year, month, day] = key.split("-").map
 const ordered = (a: Date, b: Date): DateRange => dayDiff(a, b) <= 0 ? { start: a, end: b } : { start: b, end: a };
 const sameRange = (a?: DateRange | null, b?: DateRange | null) => Boolean(a && b && sameDay(a.start, b.start) && sameDay(a.end, b.end));
 const clampDate = (date: Date, min?: Date, max?: Date) => min && dayDiff(date, min) < 0 ? startOfDay(min) : max && dayDiff(date, max) > 0 ? startOfDay(max) : date;
+const laterDate = (a?: Date, b?: Date) => (a && b ? (dayDiff(a, b) >= 0 ? a : b) : a ?? b);
+const earlierDate = (a?: Date, b?: Date) => (a && b ? (dayDiff(a, b) <= 0 ? a : b) : a ?? b);
 
 export const defaultDateRangePresets: DateRangePreset[] = [
   { label: "Today", range: today => ({ start: today, end: today }) },
@@ -278,7 +282,7 @@ function Months({ children, direction, reduced }: { children: ReactNode; directi
     variants={reduced ? fade : slide} initial="enter" animate="center" exit="exit">{children}</motion.div>;
 }
 
-export function DateRangePicker({ selectionMode = "range", value, defaultValue = null, onChange, label = "Date range", placeholder = "Select dates", presets = defaultDateRangePresets, minDate, maxDate, weekStartsOn = 0, locale = "en-US", months = "auto", boundary, className }: DateRangePickerProps) {
+export function DateRangePicker({ selectionMode = "range", value, defaultValue = null, onChange, label = "Date range", placeholder = "Select dates", presets = defaultDateRangePresets, minDate, maxDate, maxSpanDays, weekStartsOn = 0, locale = "en-US", months = "auto", boundary, className }: DateRangePickerProps) {
   const reduced = useReducedFlag();
   const today = useToday();
   const uid = useId();
@@ -480,7 +484,17 @@ export function DateRangePicker({ selectionMode = "range", value, defaultValue =
     goTo(viewFor(range, compact, range.end));
   };
 
+  const effMinDate = useMemo(
+    () => (selectionMode === "range" && anchor && maxSpanDays && maxSpanDays >= 1 ? laterDate(minDate, addDays(anchor, -(maxSpanDays - 1))) : minDate),
+    [anchor, maxSpanDays, minDate, selectionMode],
+  );
+  const effMaxDate = useMemo(
+    () => (selectionMode === "range" && anchor && maxSpanDays && maxSpanDays >= 1 ? earlierDate(maxDate, addDays(anchor, maxSpanDays - 1)) : maxDate),
+    [anchor, maxDate, maxSpanDays, selectionMode],
+  );
+
   const pick = (date: Date) => {
+    if ((effMinDate && dayDiff(date, effMinDate) < 0) || (effMaxDate && dayDiff(date, effMaxDate) > 0)) return;
     setFocusKey(keyOf(date));
     if (selectionMode === "single") {
       setDraft({ start: date, end: date });
@@ -515,7 +529,7 @@ export function DateRangePicker({ selectionMode = "range", value, defaultValue =
     const move = moves[event.key];
     if (!move) return;
     event.preventDefault();
-    const next = clampDate(move(), minDate, maxDate);
+    const next = clampDate(move(), effMinDate, effMaxDate);
     setFocusKey(keyOf(next));
     if (anchor) setHover(next);
     pendingFocus.current = "day";
@@ -560,7 +574,11 @@ export function DateRangePicker({ selectionMode = "range", value, defaultValue =
   /* ---------- Copy ---------- */
   const committedText = format(committed);
   const shownText = shown ? format(shown) : "No dates";
+  const isZh = locale.toLowerCase().startsWith("zh");
   const countText = shown ? `${days} ${days === 1 ? "day" : "days"}` : "";
+  const endPrompt = maxSpanDays
+    ? (isZh ? `请选结束日期（最多 ${maxSpanDays} 天）` : `Pick end date (max ${maxSpanDays}d)`)
+    : "Pick an end date";
   const status = !open ? "" : anchor ? `Start ${formatters.label.format(anchor)}. Choose an end date.` : shown ? `${shownText}, ${countText}` : "";
   const layoutId = reduced ? undefined : `${uid}-value`;
 
@@ -603,7 +621,7 @@ export function DateRangePicker({ selectionMode = "range", value, defaultValue =
               <div className={styles.viewport}>
                 <AnimatePresence initial={false} custom={direction}>
                   <Months key={`${keyOf(view)}-${count}`} direction={direction} reduced={reduced}>
-                    {visible.map(month => <Month key={keyOf(month)} month={month} range={shown} tabbable={tabbable} today={today} minDate={minDate} maxDate={maxDate}
+                    {visible.map(month => <Month key={keyOf(month)} month={month} range={shown} tabbable={tabbable} today={today} minDate={effMinDate} maxDate={effMaxDate}
                       weekStartsOn={weekStartsOn} reduced={reduced} formatters={formatters} idBase={uid}
                       onPick={pick} onHover={date => { if (anchor) setHover(date); }} onKey={onDayKey} onFocusDay={date => setFocusKey(keyOf(date))} />)}
                   </Months>
@@ -619,7 +637,7 @@ export function DateRangePicker({ selectionMode = "range", value, defaultValue =
                 <Rolling text={shownText} direction={shownDirection} reduced={reduced} />
               </motion.span>
               <motion.span className={styles.summaryCount} variants={reduced ? faceFade : faceIn} initial="hidden" animate="shown" exit="gone">
-                {countText && <Rolling text={anchor && sameDay(anchor, hover) ? "Pick an end date" : countText} direction={shownDirection} reduced={reduced} />}
+                {countText && <Rolling text={anchor && sameDay(anchor, hover) ? endPrompt : countText} direction={shownDirection} reduced={reduced} />}
               </motion.span>
             </div>
             <motion.div className={styles.actions} variants={reduced ? faceFade : faceIn} initial="hidden" animate="shown" exit="gone">

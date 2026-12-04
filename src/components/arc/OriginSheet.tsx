@@ -1,9 +1,50 @@
 import * as DialogPrimitive from "@radix-ui/react-dialog";
-import { useCallback, useState } from "react";
+import { useCallback, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { X } from "lucide-react";
 import type { BottomSheetProps } from "@/vendor/uiarc/registry/components/bottom-sheet/bottom-sheet";
 import styles from "@/vendor/uiarc/registry/components/bottom-sheet/bottom-sheet.module.css";
-import { useOriginSurface } from "@/lib/continuity";
+import { peekRecentOrigin, useOriginSurface } from "@/lib/continuity";
+
+/**
+ * Locks the sheet's centered top offset right after open so dynamic content
+ * (e.g. toggling routine/habit fields) expands downward without jumping under the cursor.
+ */
+function SheetPositioner({
+  open,
+  children,
+}: {
+  open: boolean;
+  children: React.ReactNode;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+
+  useLayoutEffect(() => {
+    const pos = ref.current;
+    if (!open || !pos) return;
+    const dlg = pos.firstElementChild as HTMLElement | null;
+    if (!dlg) return;
+
+    const lockCenteredTop = () => {
+      pos.style.alignItems = "";
+      pos.style.paddingTop = "";
+      dlg.style.maxHeight = "";
+      const top = Math.max(16, Math.round(dlg.offsetTop));
+      pos.style.alignItems = "flex-start";
+      pos.style.paddingTop = `${top}px`;
+      dlg.style.maxHeight = `min(85dvh, 46rem, calc(100dvh - ${top + 16}px))`;
+    };
+
+    lockCenteredTop();
+    window.addEventListener("resize", lockCenteredTop);
+    return () => window.removeEventListener("resize", lockCenteredTop);
+  }, [open]);
+
+  return (
+    <div ref={ref} className={styles.positioner}>
+      {children}
+    </div>
+  );
+}
 
 /**
  * Continuity-aware drop-in replacement for UIArc's BottomSheet dialog.
@@ -21,7 +62,8 @@ export function BottomSheet({
   className,
   footer,
   children,
-}: BottomSheetProps) {
+  returnFocusRef,
+}: BottomSheetProps & { returnFocusRef?: RefObject<HTMLElement> }) {
   const [uncontrolled, setUncontrolled] = useState(defaultOpen);
   const open = openProp ?? uncontrolled;
 
@@ -33,17 +75,39 @@ export function BottomSheet({
     [openProp, onOpenChange],
   );
 
-  const setDialogRef = useOriginSurface<HTMLDivElement>(null, { kind: "panel", radius: 20, zIndex: 61 });
+  const opener = useRef<HTMLElement | null>(null);
+  const openRef = useRef(open);
+  useLayoutEffect(() => { openRef.current = open; }, [open]);
+
+  const rememberOpener = useCallback((node: HTMLDivElement | null) => {
+    if (!node || trigger) return;
+    const doc = node.ownerDocument;
+    const active = doc.activeElement;
+    opener.current = returnFocusRef?.current
+      ?? (active instanceof HTMLElement && active !== doc.body && !node.contains(active) ? active : null)
+      ?? peekRecentOrigin()?.resolveElement()
+      ?? null;
+  }, [trigger, returnFocusRef]);
+  const setDialogRef = useOriginSurface<HTMLDivElement>(rememberOpener, { kind: "panel", radius: 20, zIndex: 61 });
 
   return (
     <DialogPrimitive.Root open={open} onOpenChange={setOpen}>
       {trigger ? <DialogPrimitive.Trigger asChild>{trigger}</DialogPrimitive.Trigger> : null}
       <DialogPrimitive.Portal>
         <DialogPrimitive.Overlay className={`${styles.backdrop} continuity-scrim animate-fade-in`} />
-        <div className={styles.positioner}>
+        <SheetPositioner open={open}>
           <DialogPrimitive.Content
             ref={setDialogRef}
+            data-restore-dialog-focus
             className={[styles.dialog, className].filter(Boolean).join(" ")}
+            onCloseAutoFocus={event => {
+              if (trigger) return;
+              event.preventDefault();
+              if (openRef.current) return;
+              const target = opener.current;
+              opener.current = null;
+              if (target?.isConnected) target.focus({ preventScroll: true });
+            }}
           >
             <div className={styles.header}>
               <div className={styles.heading}>
@@ -67,7 +131,7 @@ export function BottomSheet({
             <div className={styles.body}>{children}</div>
             {footer ? <div className={styles.footer}>{footer}</div> : null}
           </DialogPrimitive.Content>
-        </div>
+        </SheetPositioner>
       </DialogPrimitive.Portal>
     </DialogPrimitive.Root>
   );

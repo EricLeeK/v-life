@@ -20,6 +20,7 @@ export interface CommandPaletteProps {
   label?: string;
   emptyMessage?: (query: string) => string;
   renderEmpty?: (message: string) => ReactNode;
+  resultsSupplement?: ReactNode;
 }
 
 const enter: Transition = { duration: motionTokens.duration.standard, ease: [...motionTokens.ease.enter] };
@@ -28,11 +29,10 @@ const GLIDE_ROWS = 6;
 /** Rows fade out while the rest glide into their place; when the list snaps they leave at once so nothing overlaps the new rows. */
 const rowExit: Variants = { exit: (glide: boolean) => ({ opacity: 0, transition: glide ? leave : { duration: 0 } }) };
 
-export function CommandPalette({ items, searchItems, moreLabel, onQueryChange, placeholder = "Search commands", onSelect, onClose, label = "Command palette", emptyMessage, renderEmpty }: CommandPaletteProps) {
+export function CommandPalette({ items, searchItems, moreLabel, onQueryChange, placeholder = "Search commands", onSelect, onClose, label = "Command palette", emptyMessage, renderEmpty, resultsSupplement }: CommandPaletteProps) {
   const inputId = useId();
   const [query, setQuery] = useState("");
   const [activeIndex, setActiveIndex] = useState<number | null>(null);
-  const [listHeight, setListHeight] = useState<number | "auto">("auto");
   const reduced = useReducedMotion();
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
@@ -82,15 +82,6 @@ export function CommandPalette({ items, searchItems, moreLabel, onQueryChange, p
     };
     document.addEventListener("keydown", focusShortcut);
     return () => document.removeEventListener("keydown", focusShortcut);
-  }, []);
-
-  // The results frame follows the list height, so filtering closes or opens the gap instead of snapping.
-  useLayoutEffect(() => {
-    const list = listRef.current;
-    if (!list) return;
-    const observer = new ResizeObserver(([entry]) => setListHeight(Math.round(entry.borderBoxSize?.[0]?.blockSize ?? list.offsetHeight)));
-    observer.observe(list);
-    return () => observer.disconnect();
   }, []);
 
   // One highlight follows the active result: a spring for the pointer, a 70ms slide for arrow keys, a fade when it first appears.
@@ -150,7 +141,7 @@ export function CommandPalette({ items, searchItems, moreLabel, onQueryChange, p
       <kbd className={styles.commandKey}>⌘ K</kbd>
     </div>
     <div className={styles.visuallyHidden} role="status" aria-live="polite" aria-atomic="true">{noResults}</div>
-    <motion.div className={styles.resultsFrame} initial={false} animate={{ height: listHeight }} transition={reduced ? { duration: 0 } : motionTokens.spring.smooth}>
+    <div className={styles.resultsFrame}>
       <motion.div ref={listRef} layoutScroll id={`${inputId}-results`} className={styles.results} role="listbox" aria-label="Command results">
         <motion.span className={styles.highlight} style={{ y: highlightY, height: highlightHeight, opacity: highlightOpacity }} aria-hidden="true"/>
         {/* Results leave before the empty state arrives, so the frame makes one height change instead of two. */}
@@ -165,7 +156,7 @@ export function CommandPalette({ items, searchItems, moreLabel, onQueryChange, p
                   if (event.clientX === lastPointer.current.x && event.clientY === lastPointer.current.y) return;
                   lastPointer.current = { x: event.clientX, y: event.clientY };
                   if (index !== safeActiveIndex) { pointer.current = true; setActiveIndex(index); }
-                }} variants={rowExit} initial={reduced ? false : { opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} exit="exit" transition={reduced ? { duration: 0 } : { default: enter, layout: motionTokens.spring.smooth }}><span className={styles.itemIcon} aria-hidden="true">{item.icon ?? <CommandIcon width={17} height={17}/>}</span><span className={styles.resultCopy}><strong>{item.label}</strong>{item.description && <small>{item.description}</small>}</span>{item.shortcut && <kbd className={styles.shortcut}>{item.shortcut}</kbd>}<ArrowRight className={styles.resultArrow} width={16} height={16} aria-hidden="true"/></motion.button>)}</AnimatePresence>
+                }} variants={rowExit} initial={reduced || index >= 8 ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit="exit" transition={reduced ? { duration: 0 } : { default: { ...enter, delay: index < 8 ? index * .03 : 0 }, layout: motionTokens.spring.smooth }}><span className={styles.itemIcon} aria-hidden="true">{item.icon ?? <CommandIcon width={17} height={17}/>}</span><span className={styles.resultCopy}><strong>{item.label}</strong>{item.description && <small>{item.description}</small>}</span>{item.shortcut && <kbd className={styles.shortcut}>{item.shortcut}</kbd>}<ArrowRight className={styles.resultArrow} width={16} height={16} aria-hidden="true"/></motion.button>)}</AnimatePresence>
               </motion.div>)}
             </AnimatePresence>
           </motion.div> : <motion.div key="empty" aria-hidden="true" exit={{ opacity: 0, transition: { duration: 0.18 } }}>
@@ -173,8 +164,9 @@ export function CommandPalette({ items, searchItems, moreLabel, onQueryChange, p
           </motion.div>}
         </AnimatePresence>
       </motion.div>
-    </motion.div>
-    {moreLabel && matches.length > limit && <button type="button" className="px-4 py-2 text-sm" onClick={()=>setLimit(n=>n+40)}>{moreLabel(matches.length-limit)}</button>}
+      {moreLabel && matches.length > limit && <button type="button" className="px-4 py-2 text-sm" onClick={()=>setLimit(n=>n+40)}>{moreLabel(matches.length-limit)}</button>}
+      {resultsSupplement}
+    </div>
     <div className={styles.hint}><span><kbd>↑</kbd><kbd>↓</kbd> Navigate</span><span><kbd><CornerDownLeft width={11} height={11} aria-hidden="true"/></kbd> Select</span>
       <AnimatePresence mode="popLayout" initial={false}>{query && <motion.span key="clear-hint" initial={reduced ? false : { opacity: 0, y: 3, filter: `blur(${motionTokens.blur.subtle}px)` }} animate={{ opacity: 1, y: 0, filter: "blur(0px)" }} exit={reduced ? { opacity: 0, transition: { duration: 0 } } : { opacity: 0, filter: `blur(${motionTokens.blur.subtle}px)`, transition: leave }} transition={enter}><kbd>esc</kbd> Clear</motion.span>}</AnimatePresence>
     </div>

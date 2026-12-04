@@ -49,9 +49,9 @@
 .closeButton { display: grid; min-width: 27px; height: 22px; place-items: center; border: 1px solid var(--border-subtle); border-radius: 6px; background: transparent; color: var(--text-muted); font: inherit; font-size: 10px; cursor: pointer; transition: color var(--duration-fast) var(--ease-standard), background-color var(--duration-fast) var(--ease-standard); }
 .closeButton:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 
-/* The frame animates to the list height; the list keeps its own scroll. */
-.resultsFrame { overflow: hidden; }
-.results { position: relative; max-height: 342px; overflow: auto; padding: 6px 8px; }
+/* Keep the search field and footer anchored while results change. */
+.resultsFrame { height: min(342px, max(44px, calc(88dvh - 146px))); overflow: auto; overscroll-behavior: contain; }
+.results { position: relative; padding: 6px 8px; }
 .highlight { position: absolute; top: 0; right: 8px; left: 8px; border: 1px solid color-mix(in srgb, var(--accent) 42%, var(--border)); border-radius: 10px; background: var(--accent-subtle); opacity: 0; pointer-events: none; }
 /* Groups are positioned so a row that pops out of the flow is placed against the same box it was measured in, even mid-glide. */
 .group { position: relative; }

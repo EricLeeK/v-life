@@ -14,7 +14,7 @@ import { Toaster as Sonner } from "@/components/ui/sonner";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { Sparkles } from "lucide-react";
-import { DemoBanner } from "@/components/DemoBanner";
+import { DesignPreviewBar } from "@/components/concepts/DesignPreviewBar";
 import { AuthProvider, useAuth } from "@/contexts/AuthContext";
 import { LangProvider } from "@/contexts/LanguageContext";
 import { DemoModeProvider, useDemoMode } from "@/contexts/DemoModeContext";
@@ -68,15 +68,24 @@ function ProtectedRoute() {
   return <AppShell pending={loading && !isDemo} />;
 }
 
+function OAuthConsentRoute() {
+  const { user, loading } = useAuth();
+  const { pathname, search } = useLocation();
+  if (loading) return <SessionLoading />;
+  if (!user) return <Navigate to={`/auth?returnTo=${encodeURIComponent(pathname + search)}`} replace />;
+  return <RouteLoadBoundary><Suspense fallback={<SessionLoading />}><OAuthConsentPage /></Suspense></RouteLoadBoundary>;
+}
+
 function AppRoutes() {
+  const { designPreviewState } = useDemoMode();
   return (
     <>
-      <DemoBanner />
+      {designPreviewState && <DesignPreviewBar state={designPreviewState} />}
       <Routes>
         {HairlineDesignPage && <Route path="/design/hairline" element={<Suspense fallback={<RouteSkeleton pathname="/" />}><HairlineDesignPage /></Suspense>} />}
         <Route path="/welcome" element={<RouteLoadBoundary><Suspense fallback={<div className="min-h-dvh bg-background" />}><WelcomePage /></Suspense></RouteLoadBoundary>} />
         <Route path="/auth" element={<AuthPage />} />
-        <Route path="/oauth/consent" element={<RouteLoadBoundary><Suspense fallback={<RouteSkeleton pathname="/oauth/consent" />}><OAuthConsentPage /></Suspense></RouteLoadBoundary>} />
+        <Route path="/oauth/consent" element={<OAuthConsentRoute />} />
         <Route path="/reset-password" element={<ResetPasswordPage />} />
         <Route element={<ProtectedRoute />}>
           <Route path="/" element={<Index />} />

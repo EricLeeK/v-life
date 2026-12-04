@@ -336,13 +336,13 @@
   display: grid;
   grid-template-rows: 1fr;
   opacity: 1;
-  transition: grid-template-rows var(--duration-md) var(--ease-out), opacity var(--duration-sm) var(--ease-out) 70ms;
+  transition: grid-template-rows var(--duration-disclosure-enter) var(--ease-out), opacity var(--duration-sm) var(--ease-out) 30ms;
 }
 
 .todo-fold[data-folded] .todo-fold-list {
   grid-template-rows: 0fr;
   opacity: 0;
-  transition: grid-template-rows var(--duration-md-exit) var(--ease-in), opacity var(--duration-sm-exit) var(--ease-in);
+  transition: grid-template-rows var(--duration-disclosure-exit) var(--ease-in), opacity var(--duration-sm-exit) var(--ease-in);
 }
 
 .todo-fold-list > div {

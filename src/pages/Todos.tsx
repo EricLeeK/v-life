@@ -17,11 +17,12 @@ import { Paragraph } from "@/components/ui/typography";
 import { moduleFigure } from "@/components/concepts/catalog";
 import { CollectionFeedback } from "@/components/concepts/CollectionFeedback";
 import { useState, useRef, useLayoutEffect } from "react";
-import { motion } from "motion/react";
+import { motion, useReducedMotion } from "motion/react";
 import { motionTokens } from "@/lib/motion-tokens";
 import { Link, useLocation } from "react-router-dom";
 import { AppLayout } from "@/components/AppLayout";
 import { Button } from "@/components/ui/button";
+import { InFlowReveal } from "@/components/ui/in-flow-reveal";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import BottomSheet from "@/components/arc/OriginSheet";
@@ -126,6 +127,7 @@ const EMPTY_TODO_FORM = {
 
 export default function TodosPage() {
   const { t } = useLang();
+  const reduceMotion = useReducedMotion();
   const { user } = useAuth();
   const { isDemo } = useDemoMode();
   const categoryScope = isDemo ? "demo" : user?.id ?? "anonymous";
@@ -729,8 +731,10 @@ export default function TodosPage() {
 
             {target.get("habit") === item.id && target.get("focus") && <HabitSearchRecord id={target.get("focus")!} />}
             {/* Expanded task details; priority remains at the top right. */}
+            <InFlowReveal open={isExpanded} className="col-start-3 min-w-0">
             {isExpanded && (
-              <div className="col-start-3 min-w-0 mt-2 pt-1.5 flex flex-wrap items-center gap-3 text-xs text-muted-foreground border-t border-border">
+              <div className="pt-2">
+              <div className="flex flex-wrap items-center gap-3 border-t border-border pt-1.5 text-xs text-muted-foreground">
                 <div className="w-full text-muted-foreground italic mt-1 bg-muted/40 p-2 rounded-md text-xs">
                   <ArcScope className="block">
                     <InlineEdit
@@ -744,10 +748,13 @@ export default function TodosPage() {
                   </ArcScope>
                 </div>
               </div>
+              </div>
             )}
+            </InFlowReveal>
           </div>
 
           {/* Expanded Subtasks Container */}
+          <InFlowReveal open={isExpanded}>
           {isExpanded && (
             totalSubtasksCount > 0 ? (
               <div className="bg-muted/40 border border-border rounded-lg p-3.5 mt-3 space-y-3">
@@ -934,6 +941,7 @@ export default function TodosPage() {
               </div>
             )
           )}
+          </InFlowReveal>
         </div>
       </div>
     );
@@ -1310,7 +1318,7 @@ export default function TodosPage() {
             const taskList = (
               <div className="space-y-1 pt-2">
                 {entries.map((entry) => (
-                  <motion.div key={entry.id} layout="position" transition={motionTokens.transition.reflow}>
+                  <motion.div key={entry.id} layout={reduceMotion ? false : "position"} transition={motionTokens.transition.reflow}>
                     {entry.projectCards ? renderProjectGroup(entry.projectCards) : renderTodoItem(entry.item)}
                   </motion.div>
                 ))}

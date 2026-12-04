@@ -1,6 +1,7 @@
 import * as React from "react";
 import { Slot } from "@radix-ui/react-slot";
 import { cva, type VariantProps } from "class-variance-authority";
+import { LoaderCircle } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 
@@ -34,12 +35,30 @@ export interface ButtonProps
   extends React.ButtonHTMLAttributes<HTMLButtonElement>,
     VariantProps<typeof buttonVariants> {
   asChild?: boolean;
+  busy?: boolean;
+  busyLabel?: string;
 }
 
 const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
-  ({ className, variant, size, asChild = false, ...props }, ref) => {
+  ({ className, variant, size, asChild = false, children, busy, busyLabel, ...props }, ref) => {
     const Comp = asChild ? Slot : "button";
-    return <Comp className={cn(buttonVariants({ variant, size, className }))} ref={ref} {...props} />;
+    const showBusy = !asChild && busy;
+    return (
+      <Comp
+        className={cn(buttonVariants({ variant, size, className }), showBusy && "relative")}
+        ref={ref}
+        {...props}
+        aria-busy={showBusy || props["aria-busy"]}
+        aria-label={props["aria-label"] ?? (showBusy ? busyLabel : undefined)}
+      >
+        {showBusy ? <>
+          <span aria-hidden="true" className="invisible contents">{children}</span>
+          <span aria-hidden="true" className="pointer-events-none absolute inset-0 grid place-items-center">
+            <LoaderCircle className="animate-spin motion-reduce:animate-none" />
+          </span>
+        </> : children}
+      </Comp>
+    );
   },
 );
 Button.displayName = "Button";

@@ -171,8 +171,12 @@
 }
 
 @media (max-width: 767px) {
+  .mobile-app-shell {
+    padding-bottom: calc(128px + env(safe-area-inset-bottom, 0px));
+  }
+
   .ai-pill-dock[data-open="false"] {
-    bottom: 76px;
+    bottom: calc(76px + env(safe-area-inset-bottom, 0px));
   }
   .ai-pill-dock[data-open="true"] {
     bottom: 16px;

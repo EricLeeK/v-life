@@ -33,6 +33,7 @@ import { useToast } from "@/hooks/use-toast";
 import { format } from "date-fns";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
+import { ShareCardTrigger } from "@/components/share/ShareCardTrigger";
 import { useLang } from "@/contexts/LanguageContext";
 import { ThoughtZen, type ThoughtZenDraft } from "@/components/ThoughtZen";
 import type { Tables } from "@/integrations/supabase/types";
@@ -255,7 +256,7 @@ export default function ThoughtsPage() {
   };
 
   return (
-    <AppLayout title={t("随想", "Thoughts")} description={t("把一闪而过的念头，留在这里。", "A place for passing thoughts.")} concept={thoughts.length > 0 ? moduleFigure.thoughts : undefined}>
+    <AppLayout title={t("随想", "Thoughts")} titleAdornment={<ShareCardTrigger module="thoughts" />} compactHeader description={t("把一闪而过的念头，留在这里。", "A place for passing thoughts.")} concept={thoughts.length > 0 ? moduleFigure.thoughts : undefined}>
       <div className="space-y-4" inert={zenOpen} aria-hidden={zenOpen || undefined}>
         <div className="flex flex-wrap items-center gap-2">
           <LayoutGroup id={tagGroupId}>
@@ -346,7 +347,7 @@ export default function ThoughtsPage() {
                           )}
                         </Button>
                       </PopoverTrigger>
-                      <PopoverContent className="w-56 p-2" align="end">
+                      <PopoverContent className="w-56 p-2" align="end" menuMotion>
                         <div className="grid grid-cols-6 gap-1">
                           {Object.entries(THOUGHT_ICONS).map(([name, Icon]) => {
                             const active = form.icon === name;

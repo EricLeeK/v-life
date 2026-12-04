@@ -5,7 +5,7 @@ import type { KeyboardEvent as ReactKeyboardEvent, ReactNode, Ref } from "react"
 import { AnimatePresence, animate, motion, useIsPresent, useMotionValue, useReducedMotion } from "motion/react";
 import type { AnimationPlaybackControls, Transition, Variants } from "motion/react";
 import { CircleAlert, LoaderCircle } from "lucide-react";
-import { motionTokens } from "@/lib/motion-tokens";
+import { durationMs, motionTokens } from "@/lib/motion-tokens";
 import styles from "./confirm-morph.module.css";
 
 /** Where the control is in its life: resting, asking, working, finished, or failed. */
@@ -127,6 +127,11 @@ export function ConfirmMorph({
   const uid = useId();
   const promptId = `${uid}-prompt`;
   const rootRef = useRef<HTMLDivElement>(null);
+  const surfaceRef = useRef<HTMLDivElement>(null);
+  const width = useMotionValue<number | "auto">("auto");
+  const target = useRef(0);
+  const flight = useRef(0);
+  const pendingWidthLocked = useRef(false);
   useImperativeHandle(ref, () => rootRef.current as HTMLDivElement, []);
 
   const [inner, setInner] = useState<ConfirmMorphState>(defaultState);
@@ -136,7 +141,16 @@ export function ConfirmMorph({
   const [announcement, setAnnouncement] = useState("");
 
   const live = useRef({ state, onStateChange, controlled: stateProp !== undefined });
-  useLayoutEffect(() => { live.current = { state, onStateChange, controlled: stateProp !== undefined }; });
+  useLayoutEffect(() => {
+    if (state === "pending" && live.current.state !== "pending" && target.current > 0) {
+      const currentWidth = width.get();
+      target.current = typeof currentWidth === "number" ? currentWidth : target.current;
+      flight.current++;
+      pendingWidthLocked.current = true;
+      width.jump(target.current);
+    }
+    live.current = { state, onStateChange, controlled: stateProp !== undefined };
+  });
   const pendingFocus = useRef(false);
   const run = useRef(0);
 
@@ -148,10 +162,16 @@ export function ConfirmMorph({
     pendingFocus.current = !!root && (root.contains(document.activeElement) || document.activeElement === document.body);
     // Every step moves forward except the return to rest, which comes back from the left.
     setDirection(next === "idle" ? -1 : 1);
+    if (next === "pending" && surfaceRef.current) {
+      flight.current++;
+      pendingWidthLocked.current = true;
+      target.current = surfaceRef.current.offsetWidth;
+      width.jump(target.current);
+    }
     if (!live.current.controlled) setInner(next);
     live.current.state = next;
     live.current.onStateChange?.(next);
-  }, []);
+  }, [width]);
 
   const toIdle = useCallback(() => { run.current++; go("idle"); }, [go]);
 
@@ -184,17 +204,18 @@ export function ConfirmMorph({
   useLayoutEffect(() => { expire.current = () => { if (live.current.state === "confirming") cancel(); else toIdle(); }; });
 
   /* The shape: one surface whose width springs to whichever face is current. At rest it is auto, so it renders right before hydration. */
-  const width = useMotionValue<number | "auto">("auto");
-  const target = useRef(0);
-  const flight = useRef(0);
   const onFaceSize = useCallback((id: ConfirmMorphState, w: number) => {
-    if (id !== live.current.state || Math.abs(w - target.current) < .5) return;
+    if (id === "pending" || id !== live.current.state) return;
+    const finishing = pendingWidthLocked.current;
+    pendingWidthLocked.current = false;
+    if (Math.abs(w - target.current) < .5) { width.jump("auto"); return; }
     const from = target.current;
     target.current = w;
     if (!from || reduced) { width.jump("auto"); return; }
     if (width.get() === "auto") width.jump(from);
     const token = ++flight.current;
-    animate(width, w, w > from ? GROW : SHRINK).then(() => { if (token === flight.current) width.jump("auto"); });
+    const transition = finishing ? { duration: durationMs.actionResult / 1000, ease: enter } : w > from ? GROW : SHRINK;
+    animate(width, w, transition).then(() => { if (token === flight.current) width.jump("auto"); });
   }, [reduced, width]);
 
   /* The timeout runs as an invisible clock. A pointer resting on the control holds it, and so does a hidden tab. */
@@ -258,7 +279,7 @@ export function ConfirmMorph({
       </>;
       case "pending": return <span className={styles.status}>
         <LoaderCircle className={styles.spinner} size={16} strokeWidth={1.75} aria-hidden="true" />
-        <span>{working === "undo" ? undoingLabel : pendingLabel}</span>
+        <span className={styles.srOnly}>{working === "undo" ? undoingLabel : pendingLabel}</span>
       </span>;
       case "done": return <>
         <span className={styles.status} data-tone="success"><Check reduced={reduced} /><span className={styles.statusText}>{doneLabel}</span></span>
@@ -279,7 +300,7 @@ export function ConfirmMorph({
     tabIndex={-1} onKeyDown={onKeyDown} aria-busy={state === "pending" || undefined}
     onPointerEnter={() => { holds.current.hover = true; sync(); }} onPointerLeave={() => { holds.current.hover = false; sync(); }}
     onPointerCancel={() => { holds.current.hover = false; sync(); }}>
-    <motion.div className={styles.surface} style={{ width }}>
+    <motion.div ref={surfaceRef} className={styles.surface} style={{ width }}>
       <AnimatePresence initial={false} custom={direction}>
         <Face key={state} id={state} direction={direction} reduced={reduced} onSize={onFaceSize} labelledBy={state === "confirming" ? promptId : undefined}>{face}</Face>
       </AnimatePresence>

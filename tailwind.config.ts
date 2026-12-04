@@ -91,6 +91,10 @@ export default {
         },
       },
       borderRadius: {
+        micro: "var(--radius-micro)",
+        control: "var(--radius-control)",
+        overlay: "var(--radius-overlay)",
+        surface: "var(--radius-surface)",
         lg: "var(--radius)",
         md: "calc(var(--radius) - 2px)",
         sm: "calc(var(--radius) - 4px)",

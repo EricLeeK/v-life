@@ -25,6 +25,7 @@ export default function ResetPasswordPage() {
   const url = new URL(window.location.href);
   const hash = new URLSearchParams(url.hash.slice(1));
   const rejected = [hash, url.searchParams].some(params => params.has("error") || params.has("error_code"));
+  const verifying = waiting && !rejected;
 
   useEffect(() => {
     if (ready || rejected) return;
@@ -58,16 +59,16 @@ export default function ResetPasswordPage() {
         style={{ "--auth-delay": "20ms" } as CSSProperties}
       >
         {!ready || rejected ? (
-          <div className="min-h-40 flex flex-col items-center justify-center text-center">
-            {waiting && !rejected ? (
-              <div className="space-y-3">
+          <div className="relative min-h-40">
+            {verifying && (
+              <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 text-center">
                 <Loader2 className="h-6 w-6 animate-spin text-muted-foreground mx-auto" />
                 <p role="status" className="text-[14px] text-muted-foreground">
                   {t("正在验证重置链接…", "Verifying reset link…")}
                 </p>
               </div>
-            ) : (
-              <div className="space-y-4 w-full text-left">
+            )}
+              <div className={verifying ? "invisible space-y-4" : "space-y-4"} inert={verifying} aria-hidden={verifying}>
                 <div className="space-y-1">
                   <h1 className="font-display text-[22px] font-semibold tracking-tight text-foreground">
                     {t("重置链接不可用", "Reset link unavailable")}
@@ -78,7 +79,7 @@ export default function ResetPasswordPage() {
                 </div>
                 <div className="rounded-xl bg-destructive/10 p-4 flex items-start gap-2.5 text-[14px] text-destructive">
                   <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
-                  <p role="alert" className="leading-relaxed">
+                  <p role={verifying ? undefined : "alert"} className="leading-relaxed">
                     {t("此重置链接未能通过验证，请重新申请。", "This reset link could not be verified. Request a new one.")}
                   </p>
                 </div>
@@ -90,7 +91,6 @@ export default function ResetPasswordPage() {
                   {t("重新申请重置邮件", "Request another reset email")}
                 </Button>
               </div>
-            )}
           </div>
         ) : (
           <div className="space-y-5">
@@ -142,9 +142,8 @@ export default function ResetPasswordPage() {
                 </div>
               )}
 
-              <Button type="submit" className="w-full h-11 text-[14px] font-medium" disabled={loading}>
-                {loading && <Loader2 className="h-4 w-4 animate-spin" />}
-                {loading ? t("重置中…", "Resetting…") : t("重置密码", "Reset Password")}
+              <Button type="submit" className="w-full h-11 text-[14px] font-medium" disabled={loading} busy={loading} busyLabel={t("重置中…", "Resetting…")}>
+                {t("重置密码", "Reset Password")}
               </Button>
             </form>
           </div>

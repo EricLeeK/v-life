@@ -17,6 +17,7 @@ import { useToast } from "@/hooks/use-toast";
 import { differenceInDays, format } from "date-fns";
 import { useSearchParams } from "react-router-dom";
 import { SubscriptionPanel } from "@/components/belongings/SubscriptionPanel";
+import { ShareCardTrigger } from "@/components/share/ShareCardTrigger";
 import { useLang } from "@/contexts/LanguageContext";
 import { DateField } from "@/components/arc/DateField";
 
@@ -102,7 +103,7 @@ export default function BelongingsPage() {
   };
 
   return (
-    <AppLayout concept={tab === "daily" ? moduleFigure.daily : tab === "durable" ? moduleFigure.durable : moduleFigure.subscriptions} title={t("用品管理", "Belongings")} description={t("消耗品、耐用品和订阅，花在哪里都看得见。", "Consumables, durables and subscriptions in one place.")}>
+    <AppLayout concept={tab === "daily" ? moduleFigure.daily : tab === "durable" ? moduleFigure.durable : moduleFigure.subscriptions} title={t("用品管理", "Belongings")} titleAdornment={tab === "subscriptions" ? <ShareCardTrigger module="subs" /> : undefined} compactHeader description={t("消耗品、耐用品和订阅，花在哪里都看得见。", "Consumables, durables and subscriptions in one place.")}>
       <div className="space-y-4">
         <Tabs value={tab} onValueChange={(value) => { if (isSaving) return; setTab(value); setDailyDialog(false); setDurableDialog(false); resetEditor(); }}>
           <div className="flex flex-wrap items-center justify-between gap-2 mb-4 min-h-[3.25rem]">

@@ -1,0 +1,758 @@
+/* Editorial Share Card Surface — always crisp paper-on-canvas regardless of app dark/light chrome */
+.vlife-share-frame {
+  --sc-ink: #111827;
+  --sc-secondary: #4b5563;
+  --sc-muted: #6b7280;
+  --sc-faint: #9ca3af;
+  --sc-blue: #4f6bf6;
+  --sc-blue-soft: #eef1ff;
+  --sc-green: #16a34a;
+  --sc-green-soft: #eefbf3;
+  --sc-coral: #ef4d45;
+  --sc-orange: #ea580c;
+  --sc-orange-soft: #fff2e8;
+  --sc-purple: #7c3aed;
+  --sc-subtle: #f4f5f7;
+  --sc-font-round: 'Nunito', ui-rounded, 'SF Pro Rounded', 'MaoKenTangYuan (beta)', 'Yuanti SC', sans-serif;
+  --sc-font-mono: 'JetBrains Mono', 'SF Mono', ui-monospace, Menlo, monospace;
+  --sc-font-wordmark: 'Nunito', ui-rounded, 'SF Pro Rounded', sans-serif;
+  --sc-font-metric: 'Nunito', ui-rounded, 'MaoKenTangYuan (beta)', sans-serif;
+
+  padding: 18px;
+  border-radius: 0;
+  font-family: var(--sc-font-round);
+  color: var(--sc-ink);
+  transition: background 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.vlife-share-dialog {
+  width: calc(100% - 20px);
+  transition: max-width 220ms var(--ease-out-strong);
+}
+
+@media (min-width: 640px) {
+  .vlife-share-dialog { width: calc(100% - 32px); }
+}
+
+.vlife-share-overlay[data-state="open"] {
+  animation: fade-in var(--duration-directional) var(--ease-out-strong) both;
+}
+
+.vlife-share-overlay[data-state="closed"] {
+  animation: continuity-scrim-out var(--duration-sm-exit) var(--ease-in) both;
+  pointer-events: none !important;
+}
+
+.vlife-share-dialog[data-state="closed"] {
+  pointer-events: none;
+  animation: share-dialog-out var(--duration-sm-exit) var(--ease-in) both;
+}
+
+@keyframes share-dialog-out {
+  from { opacity: var(--share-exit-opacity, 1); transform: var(--share-exit-transform, none); }
+  to { opacity: 0; transform: translateY(12px) scale(.96); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vlife-share-dialog, .vlife-share-overlay[data-state], .vlife-share-dialog[data-state] {
+    animation: none;
+    transition: none;
+  }
+}
+
+:is([data-share-fonts="fallback"] .vlife-share-frame, .vlife-share-frame[data-share-fonts="fallback"]) {
+  --sc-font-round: ui-rounded, 'SF Pro Rounded', 'Yuanti SC', sans-serif;
+  --sc-font-mono: 'SF Mono', ui-monospace, Menlo, monospace;
+  --sc-font-wordmark: ui-rounded, 'SF Pro Rounded', sans-serif;
+  --sc-font-metric: ui-rounded, 'Yuanti SC', sans-serif;
+}
+
+.vlife-share-frame.is-compact {
+  padding: 14px;
+  border-radius: 0;
+}
+
+.vlife-share-frame.is-compact .vlife-share-card {
+  padding: 20px 20px 14px;
+  border-radius: 22px;
+}
+
+.vlife-share-frame.is-compact .vlife-share-dotted {
+  margin: 11px 0 13px;
+}
+
+.vlife-share-frame.is-compact .vlife-share-header {
+  margin-bottom: 10px;
+}
+
+.vlife-share-frame.is-compact .vlife-share-footer {
+  margin-top: 12px;
+  padding-top: 10px;
+}
+
+.vlife-share-frame.theme-dot {
+  background-color: #eceef2;
+  background-image: radial-gradient(#cfd4df 1.15px, transparent 1.15px);
+  background-size: 16px 16px;
+}
+
+.vlife-share-frame.theme-warm {
+  background: linear-gradient(145deg, #f3efe9 0%, #e8e3db 100%);
+}
+
+.vlife-share-frame.theme-mint {
+  background: linear-gradient(145deg, #e8f3ee 0%, #e3ecf6 100%);
+}
+
+.vlife-share-card {
+  width: 100%;
+  background: #ffffff;
+  color: var(--sc-ink);
+  border-radius: 28px;
+  padding: 26px 26px 18px;
+  box-shadow: 0 16px 38px rgba(15, 23, 42, 0.075), 0 2px 6px rgba(15, 23, 42, 0.03);
+  border: 1px solid rgba(15, 23, 42, 0.045);
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  overflow: hidden;
+}
+
+.vlife-share-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  margin-bottom: 14px;
+}
+
+.vlife-share-wordmark {
+  font-family: var(--sc-font-wordmark);
+  font-size: 48px;
+  font-weight: 900;
+  line-height: 0.88;
+  letter-spacing: -0.04em;
+  color: var(--sc-ink);
+  flex-shrink: 0;
+}
+
+.vlife-share-wordmark-dot {
+  color: var(--sc-coral);
+  margin-left: 1px;
+}
+
+.vlife-share-title-group {
+  text-align: right;
+  padding-top: 2px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.vlife-share-title {
+  font-size: 21.5px;
+  font-weight: 800;
+  line-height: 1.2;
+  text-wrap: balance;
+  color: var(--sc-ink);
+}
+
+.vlife-share-subtitle {
+  font-size: 12.2px;
+  font-weight: 500;
+  color: var(--sc-muted);
+  margin-top: 4px;
+}
+
+.vlife-share-lead {
+  font-size: 16.5px;
+  line-height: 1.64;
+  font-weight: 500;
+  color: var(--sc-muted);
+}
+
+.vlife-share-lead strong {
+  color: var(--sc-ink);
+  font-weight: 800;
+}
+
+.vlife-share-inline-ico {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  vertical-align: -3.5px;
+  margin: 0 3px;
+  line-height: 1;
+}
+
+.vlife-share-dotted {
+  width: 100%;
+  height: 2px;
+  margin: 14px 0 16px;
+  background-image: radial-gradient(circle, #d3d8e2 1.3px, transparent 1.3px);
+  background-size: 9px 2px;
+  background-repeat: repeat-x;
+  flex-shrink: 0;
+}
+
+.vlife-share-body {
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+}
+
+.vlife-share-bento-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.vlife-share-bento-2-wide-left {
+  display: grid;
+  grid-template-columns: 1.12fr 0.88fr;
+  gap: 10px;
+}
+
+.vlife-share-bento-3 {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 9px;
+}
+
+.vlife-share-tile {
+  background: var(--sc-subtle);
+  border-radius: 18px;
+  padding: 14px 15px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+}
+
+.vlife-share-tile.tint-blue { background: var(--sc-blue-soft); }
+.vlife-share-tile.tint-green { background: var(--sc-green-soft); }
+.vlife-share-tile.tint-orange { background: var(--sc-orange-soft); }
+
+.vlife-share-kpi-label {
+  font-size: 11.2px;
+  font-weight: 700;
+  color: var(--sc-muted);
+}
+
+.vlife-share-kpi-val {
+  font-family: var(--sc-font-metric);
+  font-size: 25px;
+  font-weight: 900;
+  line-height: 1.1;
+  letter-spacing: -0.025em;
+  color: var(--sc-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.vlife-share-kpi-val.is-blue { color: var(--sc-blue); }
+.vlife-share-kpi-val.is-green { color: var(--sc-green); }
+.vlife-share-kpi-val small {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--sc-muted);
+  margin-left: 2px;
+}
+
+.vlife-share-kpi-sub {
+  font-size: 11px;
+  color: var(--sc-muted);
+}
+
+.vlife-share-mock {
+  background: #ffffff;
+  border: 1px solid #e5e8ee;
+  border-radius: 16px;
+  overflow: hidden;
+  box-shadow: 0 5px 15px rgba(15, 23, 42, 0.035);
+  display: flex;
+  flex-direction: column;
+}
+
+.vlife-share-mock-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  background: #f4f6fa;
+  border-bottom: 1px solid #eceff4;
+  font-size: 11.8px;
+  font-weight: 800;
+  color: var(--sc-ink);
+}
+
+.vlife-share-mock-bar.sky { background: #eef6ff; color: #1d6ae5; border-bottom-color: #dcebff; }
+.vlife-share-mock-bar.green { background: #eefbf3; color: #15803d; border-bottom-color: #d1f2dc; }
+.vlife-share-mock-bar.orange { background: #fff4eb; color: #c2410c; border-bottom-color: #fde2ce; }
+
+.vlife-share-mock-content {
+  padding: 11px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.vlife-share-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 11px;
+  background: #fafbfd;
+  border: 1px solid #eef0f5;
+  font-size: 12.2px;
+}
+
+.vlife-share-row-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1 1 0%;
+}
+
+.vlife-share-nowrap {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.vlife-share-row-title {
+  font-weight: 800;
+  color: var(--sc-ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.vlife-share-row.is-done .vlife-share-row-title {
+  color: var(--sc-muted);
+}
+
+.vlife-share-chip {
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 7px;
+  background: var(--sc-subtle);
+  color: var(--sc-secondary);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.vlife-share-chip.blue { background: #e8f2ff; color: #1d6ae5; }
+.vlife-share-chip.green { background: #e7f8ee; color: #15803d; }
+.vlife-share-chip.orange { background: #fff0e3; color: #c2410c; }
+.vlife-share-chip.purple { background: #f3ecff; color: #6d28d9; }
+
+.vlife-share-pair {
+  background: var(--sc-subtle);
+  border-radius: 13px;
+  padding: 9px 12px;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 8px;
+  font-size: 11.5px;
+  color: var(--sc-secondary);
+}
+
+.vlife-share-pair-div {
+  width: 1px;
+  height: 15px;
+  background: #d8dde6;
+}
+
+.vlife-share-pair-item {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+}
+
+.vlife-share-pair-item strong {
+  color: var(--sc-ink);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.vlife-share-hero {
+  border-radius: 18px;
+  padding: 16px 18px;
+  background:
+    radial-gradient(circle at 85% 18%, rgba(147, 197, 253, 0.45), transparent 45%),
+    linear-gradient(135deg, #3b8af6 0%, #1f67f0 55%, #0f47c7 100%);
+  color: #ffffff;
+  box-shadow: 0 10px 24px rgba(31, 103, 240, 0.24);
+}
+
+/* Interactive preview hover & two-step armed red-X delete overlay */
+.vlife-share-prunable {
+  position: relative;
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease;
+}
+
+.vlife-sched-cal-event.vlife-share-prunable {
+  position: absolute;
+}
+
+.vlife-share-bento-2.vlife-share-prunable,
+.vlife-share-bento-3.vlife-share-prunable {
+  border-radius: 18px;
+}
+
+.vlife-share-prunable-cal {
+  border-radius: 16px;
+}
+
+.vlife-share-prunable-inline {
+  border-radius: 10px;
+  padding: 4px 6px;
+  margin: -4px -6px;
+}
+
+.vlife-share-card.is-interactive
+  .vlife-share-prunable:hover:not(:has(.vlife-share-prunable:hover)):not(.is-armed) {
+  outline: 1.5px dashed rgba(239, 77, 69, 0.52);
+  outline-offset: 2px;
+  cursor: pointer;
+}
+
+.vlife-share-card.is-interactive .vlife-share-prunable.is-armed {
+  cursor: pointer;
+}
+
+.vlife-share-armed-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  border-radius: inherit;
+  overflow: hidden;
+  background: rgba(239, 68, 68, 0.17);
+  box-shadow:
+    inset 0 0 0 2px rgba(220, 38, 38, 0.92),
+    0 0 0 2px rgba(239, 68, 68, 0.16);
+  animation: vlife-share-arm-in 130ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.vlife-share-prunable-cal > .vlife-share-armed-overlay {
+  z-index: 40;
+}
+
+.vlife-share-armed-overlay.tone-dark {
+  background: rgba(220, 38, 38, 0.36);
+  box-shadow:
+    inset 0 0 0 2.25px #fca5a5,
+    0 0 0 2px rgba(239, 68, 68, 0.35);
+}
+
+.vlife-share-armed-x {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.vlife-share-armed-x-halo {
+  stroke: rgba(255, 255, 255, 0.62);
+  stroke-width: 4.5px;
+  stroke-linecap: butt;
+}
+
+.vlife-share-armed-x-line {
+  stroke: #dc2626;
+  stroke-width: 2.25px;
+  stroke-linecap: butt;
+}
+
+.vlife-share-armed-overlay.tone-dark .vlife-share-armed-x-halo {
+  stroke: rgba(255, 255, 255, 0.85);
+  stroke-width: 4.5px;
+}
+
+.vlife-share-armed-overlay.tone-dark .vlife-share-armed-x-line {
+  stroke: #ef4444;
+  stroke-width: 2.5px;
+}
+
+.vlife-sched-cal-event > .vlife-share-armed-overlay {
+  box-shadow:
+    inset 0 0 0 1.75px rgba(220, 38, 38, 0.94),
+    0 0 0 1.5px rgba(239, 68, 68, 0.22);
+}
+
+.vlife-sched-cal-event > .vlife-share-armed-overlay .vlife-share-armed-x-halo {
+  stroke-width: 3.5px;
+}
+
+.vlife-sched-cal-event > .vlife-share-armed-overlay .vlife-share-armed-x-line {
+  stroke-width: 1.85px;
+}
+
+@keyframes vlife-share-arm-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@media (max-width: 560px) {
+  .vlife-share-frame:not(.is-multi-schedule) { padding: 12px; border-radius: 0; }
+  .vlife-share-frame:not(.is-multi-schedule) .vlife-share-card { padding: 20px 18px 16px; border-radius: 22px; }
+  .vlife-share-frame:not(.is-multi-schedule) .vlife-share-bento-2,
+  .vlife-share-frame:not(.is-multi-schedule) .vlife-share-bento-2-wide-left,
+  .vlife-share-frame:not(.is-multi-schedule) .vlife-share-bento-3 { grid-template-columns: 1fr; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vlife-share-frame,
+  .vlife-share-prunable {
+    transition: none !important;
+  }
+  .vlife-share-armed-overlay {
+    animation: none !important;
+  }
+}
+
+/* Multi-day calendar view matching V-Life's native Schedule grid with generous readability */
+.vlife-share-frame.is-multi-schedule {
+  padding: 16px;
+}
+
+.vlife-share-frame.is-multi-schedule .vlife-share-card {
+  padding: 22px 22px 16px;
+  border-radius: 24px;
+}
+
+.vlife-sched-cal {
+  background: #ffffff;
+  border: 1px solid #e5e8ee;
+  border-radius: 16px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 5px 15px rgba(15, 23, 42, 0.035);
+}
+
+.vlife-sched-cal-head {
+  display: grid;
+  background: #f7f9fc;
+  border-bottom: 1px solid #e5e9f2;
+  align-items: center;
+}
+
+.vlife-sched-cal-corner {
+  font-size: 9.5px;
+  font-weight: 700;
+  color: var(--sc-faint);
+  text-align: center;
+  padding: 0 2px;
+  user-select: none;
+}
+
+.vlife-sched-cal-dayhead {
+  padding: 8px 4px;
+  text-align: center;
+  border-left: 1px solid #eef0f5;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+}
+
+.vlife-sched-cal-dayhead.is-today {
+  background: #f2f6ff;
+}
+
+.vlife-sched-cal-weekday {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--sc-muted);
+  line-height: 1.15;
+  white-space: nowrap;
+}
+
+.vlife-sched-cal-dayhead.is-today .vlife-sched-cal-weekday {
+  color: var(--sc-blue);
+}
+
+.vlife-sched-cal-daynum {
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--sc-ink);
+  min-width: 24px;
+  height: 24px;
+  padding: 0 5px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.vlife-sched-cal-daynum.has-month {
+  font-size: 11px;
+}
+
+.vlife-sched-cal-dayhead.is-today .vlife-sched-cal-daynum {
+  background: var(--sc-blue);
+  color: #ffffff;
+}
+
+.vlife-sched-cal-body {
+  display: grid;
+  position: relative;
+  background: #ffffff;
+}
+
+.vlife-sched-cal-gutter {
+  position: relative;
+  background: #fbfcfe;
+  padding: 10px 0;
+}
+
+.vlife-sched-cal-track {
+  position: relative;
+  width: 100%;
+}
+
+.vlife-sched-cal-tick {
+  position: absolute;
+  right: 6px;
+  transform: translateY(-50%);
+  font-family: var(--sc-font-mono);
+  font-size: 9.5px;
+  font-weight: 600;
+  color: #9aa3b2;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.vlife-sched-cal-tick.is-major {
+  color: #6b7280;
+}
+
+.vlife-sched-cal-col {
+  position: relative;
+  border-left: 1px solid #eef0f5;
+  padding: 10px 0;
+}
+
+.vlife-sched-cal-col.is-today {
+  background: rgba(79, 107, 246, 0.028);
+}
+
+.vlife-sched-cal-hline {
+  position: absolute;
+  left: 0;
+  right: 0;
+  border-top: 1px dashed #f0f3f7;
+  pointer-events: none;
+}
+
+.vlife-sched-cal-hline.is-major {
+  border-top: 1px solid #eaedf4;
+}
+
+.vlife-sched-cal-event {
+  position: absolute;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  padding: 4px 6px 4px 10px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  gap: 1.5px;
+  line-height: 1.24;
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.92),
+    0 1px 2px rgba(15, 23, 42, 0.05);
+}
+
+.vlife-sched-cal-event-bar {
+  position: absolute;
+  left: 3px;
+  top: 4px;
+  bottom: 4px;
+  width: 3px;
+  border-radius: 999px;
+  pointer-events: none;
+}
+
+.vlife-sched-cal-event.is-compact-ev {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  padding: 2px 5px 2px 9px;
+}
+
+.vlife-sched-cal-event.is-compact-ev .vlife-sched-cal-event-bar {
+  top: 3px;
+  bottom: 3px;
+}
+
+.vlife-sched-cal-event.is-armed {
+  border-color: transparent !important;
+}
+
+.vlife-sched-cal-event-title {
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1.24;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.vlife-sched-cal-event.is-tall-ev .vlife-sched-cal-event-title {
+  font-size: 11.5px;
+  line-height: 1.28;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.vlife-sched-cal-event.is-extra-tall-ev .vlife-sched-cal-event-title {
+  -webkit-line-clamp: 3;
+}
+
+.vlife-sched-cal-event-time {
+  font-family: var(--sc-font-mono);
+  font-size: 9.5px;
+  font-weight: 600;
+  opacity: 0.82;
+  line-height: 1.15;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}
+
+.vlife-sched-cal-empty {
+  position: absolute;
+  inset: 0;
+  left: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--sc-muted);
+  pointer-events: none;
+}

@@ -129,8 +129,8 @@
 /* Keep the closed palette out of focus order and accessibility while its rows settle at idle. */
 .command-palette-glass[hidden] { display: block; opacity: 0; clip-path: inset(50%); }
 .command-palette-glass[hidden] :is(input, button:not([role="option"])) { visibility: hidden; }
-.command-palette-scrim { visibility: hidden; opacity: 0; transition: opacity var(--duration-sm) var(--ease-out), visibility 0s var(--duration-sm); }
-.command-palette-glass:not([hidden]) + .command-palette-scrim { visibility: visible; opacity: 1; transition-delay: 0s; }
+.command-palette-scrim { visibility: hidden; opacity: 0; pointer-events: none; transition: opacity var(--duration-sm) var(--ease-out), visibility 0s var(--duration-sm); }
+.command-palette-glass:not([hidden]) + .command-palette-scrim { visibility: visible; opacity: 1; pointer-events: auto; transition-delay: 0s; }
 .command-palette-trigger:has([aria-expanded="true"]) { opacity: 0; pointer-events: none; }
 
 /* Put the material on the moving dialog frame so it samples the page behind the entire list. */

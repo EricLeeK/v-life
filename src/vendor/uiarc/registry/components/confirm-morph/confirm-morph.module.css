@@ -108,7 +108,7 @@
 .face[data-face="done"]:not(:has(.secondary)) .status { padding-right: 12px; }
 .status[data-tone="danger"] > svg { color: var(--danger); }
 .statusText { line-height: 1.3; }
-.face[data-face="pending"] .status { padding-inline: 14px 16px; color: var(--text-secondary); }
+.face[data-face="pending"] .status { padding-inline: 14px; color: var(--text-secondary); }
 .check { width: 18px; height: 18px; }
 .checkDisc { fill: var(--success); }
 .checkTick { stroke: var(--background); }

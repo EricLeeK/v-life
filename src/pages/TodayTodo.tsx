@@ -52,6 +52,7 @@ import { POINTS_FEATURE_ENABLED as POINTS } from "@/lib/featureFlags";
 import { todayPickerItems } from "@/lib/habits";
 import { groupPastDailyTasksByDate, PAST_DATE_LABELS } from "@/lib/pastDailyTasks";
 import { HabitWidgetStack } from "@/components/HabitWidgetStack";
+import { ShareCardTrigger } from "@/components/share/ShareCardTrigger";
 
 
 const DIFFICULTY_CONFIG = {
@@ -1112,7 +1113,7 @@ export default function TodayTodoPage() {
   );
 
   return (
-    <AppLayout title={t("今日待办", "Today's Todo")} description={t("今天，把精力放在这几件事上。", "Give today's priorities your attention.")} concept={totalCount + todayHabits.length > 0 ? moduleFigure.today : undefined}>
+    <AppLayout title={t("今日待办", "Today's Todo")} titleAdornment={<ShareCardTrigger module="todo" />} compactHeader description={t("今天，把精力放在这几件事上。", "Give today's priorities your attention.")} concept={totalCount + todayHabits.length > 0 ? moduleFigure.today : undefined}>
       <LayoutGroup>
       <div className="space-y-5">
 
@@ -1140,10 +1141,10 @@ export default function TodayTodoPage() {
         )}
 
         {/* Progress and remaining time share a single, responsive overview. */}
-        <section aria-label={t("今日概览", "Today's overview")} className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-4 rounded-lg border border-border bg-card p-4 lg:grid-cols-[auto_minmax(0,1fr)_minmax(0,1.4fr)_auto] lg:gap-x-5 lg:p-5">
+        <section aria-label={t("今日概览", "Today's overview")} className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-4 rounded-lg border border-border bg-card p-4 min-[360px]:grid-cols-[auto_minmax(0,1fr)_auto] lg:grid-cols-[auto_minmax(0,1fr)_minmax(0,1.4fr)_auto] lg:gap-x-5 lg:p-5">
           {timeLoading || timeIncomplete ? <div aria-hidden="true" className="h-[72px] w-[72px]" /> : <CircularProgress value={progressPct} size={72} />}
-          <div className="min-w-0">
-            <Paragraph className="text-sm font-medium text-foreground">
+          <div className="flex min-h-[3.75rem] min-w-0 flex-col justify-center">
+            <Paragraph className="text-sm font-medium tabular-nums text-foreground">
               {timeLoading || timeIncomplete ? "—" : `${completedCount} / ${totalCount}`} {t("已完成", "completed")}
             </Paragraph>
             <Paragraph className="text-xs mt-0.5" style={{ color: "hsl(var(--muted-foreground))" }}>
@@ -1154,7 +1155,7 @@ export default function TodayTodoPage() {
                   : t("继续加油！", "Keep going!")}
             </Paragraph>
           </div>
-          <div className="col-span-3 row-start-2 border-t border-border pt-4 lg:col-span-1 lg:col-start-3 lg:row-start-1 lg:border-l lg:border-t-0 lg:pl-5 lg:pt-0" role="status" aria-live="polite" aria-atomic="true">
+          <div className="col-span-full row-start-2 border-t border-border pt-4 lg:col-span-1 lg:col-start-3 lg:row-start-1 lg:border-l lg:border-t-0 lg:pl-5 lg:pt-0" role="status" aria-live="polite" aria-atomic="true">
             <p className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
               <Clock3 className="h-3.5 w-3.5" aria-hidden="true" />
               {t("剩余预计用时", "Estimated time remaining")}
@@ -1166,9 +1167,11 @@ export default function TodayTodoPage() {
               {remainingTimeHint}
             </p>
           </div>
-          <Button className="col-start-3 row-start-1 lg:col-start-4" onClick={() => handleAddDialogOpen(true)}>
-            <Plus className="mr-1 h-4 w-4" />{t("添加任务", "Add Tasks")}
-          </Button>
+          <div className="col-span-full row-start-3 flex items-center justify-end gap-2 min-[360px]:col-span-1 min-[360px]:col-start-3 min-[360px]:row-start-1 min-[360px]:min-w-[8.25rem] lg:col-start-4">
+            <Button onClick={() => handleAddDialogOpen(true)}>
+              <Plus className="mr-1 h-4 w-4" />{t("添加任务", "Add Tasks")}
+            </Button>
+          </div>
           <BottomSheet
             open={addDialogOpen}
             onOpenChange={handleAddDialogOpen}

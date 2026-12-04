@@ -23,6 +23,7 @@ import { Pencil, Check, Plus, CalendarDays, CheckCircle2, Loader2 } from "lucide
 import { Button } from "@/components/ui/button";
 import { useLang } from "@/contexts/LanguageContext";
 import type { Tables } from "@/integrations/supabase/types";
+import { ShareCardTrigger } from "@/components/share/ShareCardTrigger";
 
 const EMPTY_TASKS: ProjectTask[] = [];
 
@@ -176,6 +177,7 @@ export function ProjectBoard({ project, onEditProject, onDeleteProject, editMode
           <div className="project-board-title">
             <ProjectIcon name={project.name} svg={project.icon_svg} />
             <Heading as="h2" className="truncate">{project.name}</Heading>
+            <ShareCardTrigger module="projects" />
             <span className="project-status-label">{project.status === "active" ? t("进行中", "Active") : project.status === "planning" ? t("规划中", "Planning") : project.status === "paused" ? t("已暂停", "Paused") : t("已结束", "Closed")}</span>
             <span className="project-inline-actions" data-visible={editMode} aria-hidden={!editMode} inert={!editMode}>
               <ProjectEditActions name={project.name} onEdit={onEditProject} onDelete={onDeleteProject} />
